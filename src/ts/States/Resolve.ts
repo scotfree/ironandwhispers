@@ -33,9 +33,12 @@ export class Resolve {
     }
 
     onEnteringState(args: ResolveArgs, isCurrentPlayerActive: boolean) {
+        const side = args?.side ?? 'empire';
         this.args = {
-            side: args?.side ?? 'empire',
-            resolvable: args?.resolvable ?? [],
+            side,
+            resolvable: isCurrentPlayerActive
+                ? this.claimable(side, args?.resolvable ?? [])
+                : args?.resolvable ?? [],
         };
         this.target = null;
         // Absolute index into the whole round: the rebels' resolve is step 0,
@@ -64,6 +67,27 @@ export class Resolve {
         this.game.setPhase(-1);
     }
 
+    /**
+     * The rebels may only resolve a location whose agents are worth something:
+     * a pile of nothing but +0 decoys cannot be claimed.
+     *
+     * The server's list deliberately does not apply that rule — it is public,
+     * and filtering it would tell the Empire which piles are all decoys — so
+     * the rebels' own client narrows it, from the faces it is sent of its own
+     * cards. The server refuses the rest in actResolve regardless. The Empire's
+     * list is used as it comes.
+     */
+    private claimable(side: Side, resolvable: string[]): string[] {
+        if (side !== 'insurgency') {
+            return resolvable;
+        }
+        return resolvable.filter(townId => {
+            const town = this.game.board.getTown(townId);
+            const cards = [...town.pile, ...town.revealed];
+            return cards.reduce((sum, card) => sum + (card.presence ?? 0), 0) > 0;
+        });
+    }
+
     private onTownClick(townId: string): void {
         // Toggle, so a mis-click is undone by clicking the same town again.
         if (this.args.resolvable.includes(townId)) {
@@ -86,6 +110,11 @@ export class Resolve {
             ? _('A town you garrison is judged now, against the cards standing in it. Win and you keep the garrison and the town; lose and the troops are gone.')
             : _('A town you already have cards in is judged now, against the garrison standing in it. This turn\'s cards are not down yet and do not count.');
 
+        if (this.args.resolvable.length === 0) {
+            return `<div><b>${_('Nothing to resolve')}</b></div>
+                    <div class="iaw-hint">${_('A location can only be resolved when your agents there are worth more than 0 presence. Decoys alone cannot claim it.')}</div>`;
+        }
+
         if (!this.target) {
             return `<div><b>${_('Resolve a town, or none')}</b></div>
                     <div class="iaw-hint">${explanation}</div>
@@ -100,13 +129,17 @@ export class Resolve {
     private buttons(): void {
         this.bga.statusBar.removeActionButtons();
 
-        this.bga.statusBar.addActionButton(
-            this.target
-                ? _('Resolve') + ' ' + this.townLabel(this.target)
-                : _('Resolve'),
-            () => this.bga.actions.performAction('actResolve', { town: this.target }),
-            { disabled: this.target === null },
-        );
+        // With nothing claimable the only answer is to pass, so that is the
+        // only button: a Resolve that can never be enabled is a puzzle.
+        if (this.args.resolvable.length > 0) {
+            this.bga.statusBar.addActionButton(
+                this.target
+                    ? _('Resolve') + ' ' + this.townLabel(this.target)
+                    : _('Resolve'),
+                () => this.bga.actions.performAction('actResolve', { town: this.target }),
+                { disabled: this.target === null },
+            );
+        }
 
         this.bga.statusBar.addActionButton(
             _('Resolve nothing this turn'),

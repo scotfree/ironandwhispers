@@ -22,7 +22,7 @@ The full illustrated manual is at [https://scotfree.github.io/ironandwhispers/ru
 
 === The Rebels ===
 
-# '''Resolve''' (optional): one location where you have at least one agent. It settles on the pile as it stands; this turn's cards do not count.
+# '''Resolve''' (optional): one location where your agents are worth at least 1 between them. It settles on the pile as it stands; this turn's cards do not count.
 # '''Place your whole hand''' face down, into any open locations, any number to a location. The last card placed is the top of that pile. A location you resolved this turn takes none.
 # '''Draw''' back up to 3.
 
@@ -36,7 +36,7 @@ The full illustrated manual is at [https://scotfree.github.io/ironandwhispers/ru
 
 == Resolving a location ==
 
-Each side may resolve '''one location per turn''', and only one it is actually in: the Empire needs a troop there, the Rebels need an agent there.
+Each side may resolve '''one location per turn''', and only one it is actually in: the Empire needs a troop there, the Rebels need agents there worth at least 1 between them (a pile of +0s does not count).
 
 # Turn the whole pile face up.
 # Add up the Rebels' presence: every agent there, face up or down.

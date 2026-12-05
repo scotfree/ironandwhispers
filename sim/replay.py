@@ -362,8 +362,11 @@ def scores_locations(notes: list[dict]) -> bool:
 
 
 def replay(log: dict, scenario: Scenario | None = None) -> Replay:
+    # claim_needs_presence off: the logs predate it, and the old rule is a
+    # superset of the new, so a newer log replays the same under it.
     scenario = scenario or load_scenario(
-        'baseline', location_value=scores_locations(notifications(log)))
+        'baseline', location_value=scores_locations(notifications(log)),
+        claim_needs_presence=False)
     replayer = _Replayer(log, scenario)
     replayer.run()
 

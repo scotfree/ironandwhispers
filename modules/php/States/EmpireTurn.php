@@ -49,8 +49,8 @@ class EmpireTurn extends GameState
         $towns = $this->game->board->towns();
 
         return [
-            'production' => self::productionOffer($towns, $this->game->scenario),
-            'networks' => self::networkView($towns, $this->game->scenario),
+            'production' => self::productionOffer($towns, $this->game->scenario()),
+            'networks' => self::networkView($towns, $this->game->scenario()),
             'offeredEnd' => $this->game->hasOfferedEnd(Rules::EMPIRE),
             'opponentOfferedEnd' => $this->game->hasOfferedEnd(Rules::INSURGENCY),
         ];
@@ -104,7 +104,7 @@ class EmpireTurn extends GameState
 
     /**
      * The Empire's networks, with the ceiling and load of each, so the client
-     * can colour the roads and show a town's supply against its network total.
+     * can tint the network and show a town's supply against its network total.
      *
      * @param array<string, array> $towns
      * @return array<int, array{towns: string[], ceiling: int, troops: int}>

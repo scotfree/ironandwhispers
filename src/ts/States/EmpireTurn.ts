@@ -296,7 +296,7 @@ export class EmpireTurn {
         this.game.setPhase(this.step === 'build' ? 4 : this.step === 'move' ? 5 : 7);
 
         // Show the change, not the result: a town with two troops that is
-        // raising reads "2+1", and the marches are drawn on the roads.
+        // raising reads "2+1", and the marches are drawn across the edges they cross.
         const delta: Record<string, number> = {};
         Object.keys(this.game.board.allTowns()).forEach(townId => {
             const change = this.projected(townId) - this.game.board.getTown(townId).troops;

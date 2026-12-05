@@ -62,7 +62,7 @@ class NextTurn extends GameState
             // So can the Empire. Once it has no troops and no town that will
             // build any, the rest of the game is the Insurgency placing cards
             // nobody will contest.
-            if (Rules::empireIsEliminated($board->towns(), $this->game->scenario->productionCost)) {
+            if (Rules::empireIsEliminated($board->towns(), $this->game->scenario()->productionCost)) {
                 return $this->endGame(clienttranslate('the Empire is eliminated'), Stats::END_ELIMINATION);
             }
 
@@ -79,8 +79,11 @@ class NextTurn extends GameState
 
                 // The resolution phase comes first when there is anything to
                 // resolve, and is skipped entirely when there is not — a state
-                // whose only legal answer is "no" is a click for nothing.
-                if (Rules::legalResolutions($board->towns(), $side)) {
+                // whose only legal answer is "no" is a click for nothing. For
+                // the rebels "anything" means any seeded town, decoys included:
+                // skipping on presence would tell the Empire every pile is a
+                // bluff. See Rules::offeredResolutions.
+                if (Rules::offeredResolutions($board->towns(), $side)) {
                     return Resolve::class;
                 }
 
@@ -111,11 +114,11 @@ class NextTurn extends GameState
             if ($board->deckCount() === 0) {
                 return false;
             }
-            $board->drawToHand($this->game->scenario->handSize);
+            $board->drawToHand($this->game->scenario()->handSize);
             $hand = $board->hand();
         } else {
             $hand = $board->hand();
-            $missing = $this->game->scenario->handSize - count($hand);
+            $missing = $this->game->scenario()->handSize - count($hand);
             if ($missing > 0) {
                 $hand = $board->drawToHand($missing);
             }

@@ -6,6 +6,10 @@
  *   php tests/selfplay.php 200 heuristic          # the old Empire bot
  *   php tests/selfplay.php 200 glob heuristic     # the old rebel bot
  *   php tests/selfplay.php 200 monoloc mist2 locations   # with location value (option 103)
+ *   php tests/selfplay.php 200 monoloc mist2 locations twovalleys   # on Two Valleys (option 105)
+ *
+ * After the two bots, the words may come in any order: `locations` turns on
+ * option 103, and a scenario id from Game::SCENARIO_FOR_MAP picks the map.
  *
  * The unit tests prove the PHP does what it was written to do. This asks a
  * different question: does it do what the *specification* does? Run the same
@@ -43,7 +47,18 @@ $rebel = match ($rebelName) {
     'mist2' => Game::REBEL_MIST2,
     default => Game::REBEL_MIST,
 };
-$locationValue = ($argv[4] ?? '') === 'locations' ? Game::LOCATION_VALUE_ON : Game::LOCATION_VALUE_OFF;
+$words = array_slice($argv, 4);
+$locationValue = in_array('locations', $words, true) ? Game::LOCATION_VALUE_ON : Game::LOCATION_VALUE_OFF;
+$map = Game::MAP_TWELVE_TOWNS;
+foreach ($words as $word) {
+    $found = array_search($word, Game::SCENARIO_FOR_MAP, true);
+    if ($found !== false) {
+        $map = $found;
+    } elseif ($word !== 'locations') {
+        fwrite(STDERR, "unknown argument {$word}\n");
+        exit(1);
+    }
+}
 
 $wins = [Rules::EMPIRE => 0, Rules::INSURGENCY => 0, 'level' => 0];
 $statTotals = [];
@@ -54,7 +69,7 @@ $started = microtime(true);
 
 for ($seed = 1; $seed <= $games; $seed++) {
     $game = newGame(Game::SIDES_FIRST_IS_EMPIRE, seed: $seed, botOption: $bot, rebelOption: $rebel,
-        locationValue: $locationValue);
+        locationValue: $locationValue, map: $map);
 
     for ($guard = 0; $guard < 200; $guard++) {
         if (enterNextTurn($game) === EndScore::class) {
@@ -94,7 +109,7 @@ for ($seed = 1; $seed <= $games; $seed++) {
 
 fwrite(STDERR, "\n");
 
-printf("bots: Empire %s vs Insurgency %s (PHP)\n", $botName, $rebelName);
+printf("bots: Empire %s vs Insurgency %s on %s (PHP)\n", $botName, $rebelName, Game::SCENARIO_FOR_MAP[$map]);
 printf("  games             %d\n", $games);
 printf("  Empire wins       %4d  (%.1f%%)\n", $wins[Rules::EMPIRE], 100 * $wins[Rules::EMPIRE] / $games);
 printf("  Insurgency wins   %4d  (%.1f%%)\n", $wins[Rules::INSURGENCY], 100 * $wins[Rules::INSURGENCY] / $games);

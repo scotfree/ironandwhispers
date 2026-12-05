@@ -180,6 +180,40 @@ function test_insurgency_cannot_resolve_a_town_with_no_cards(): void
     assertTrue(Rules::canDeclare($towns, 'a', Rules::EMPIRE));
 }
 
+function test_insurgency_cannot_resolve_a_pile_of_nothing_but_decoys(): void
+{
+    // 2026-12-05: a claim needs presence, not just cards.
+    $towns = rulesBoard(['a' => ['pile' => rulesPile(['influence0', 'influence0'])]]);
+
+    assertFalse(Rules::canDeclare($towns, 'a', Rules::INSURGENCY));
+    assertSame([], Rules::legalResolutions($towns, Rules::INSURGENCY));
+
+    $towns['a']['pile'][] = rulesCard(9, 'influence1');
+    assertTrue(Rules::canDeclare($towns, 'a', Rules::INSURGENCY), 'one real card is enough');
+}
+
+function test_the_resolve_phase_is_offered_on_a_decoy_pile_so_skipping_it_says_nothing(): void
+{
+    // Whether a pile is worth anything is hidden from the Empire, so whether
+    // the rebels get a Resolve phase, and its public args, cannot depend on it.
+    $towns = rulesBoard(['a' => ['pile' => rulesPile(['influence0'])]]);
+
+    assertSame(['a'], Rules::offeredResolutions($towns, Rules::INSURGENCY));
+    assertSame([], Rules::legalResolutions($towns, Rules::INSURGENCY));
+    assertSame([], Rules::offeredResolutions($towns, Rules::EMPIRE));
+}
+
+function test_the_end_of_game_sweep_leaves_a_decoy_pile_with_no_garrison_open(): void
+{
+    $towns = rulesBoard([
+        'a' => ['pile' => rulesPile(['influence0', 'influence0'])],
+        'b' => ['troops' => 1, 'pile' => rulesPile(['influence0'])],
+    ]);
+
+    assertTrue(Rules::townIsUncontested($towns['a']));
+    assertFalse(Rules::townIsUncontested($towns['b']), 'troops are presence');
+}
+
 function test_a_resolved_town_is_declarable_by_nobody(): void
 {
     $towns = rulesBoard(['a' => ['troops' => 2, 'pile' => rulesPile(['influence1']), 'resolved' => true]]);

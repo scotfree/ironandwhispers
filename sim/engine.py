@@ -437,7 +437,11 @@ def _can_declare(state: GameState, town_id: str, side: Side) -> bool:
         return False
     if side is Side.EMPIRE:
         return town.troops > 0
-    return town.card_count > 0
+    # Cards alone are not enough: a pile of nothing but decoys would tie an
+    # empty garrison 0-0 and hand the town to the Empire (2026-12-05).
+    if not state.scenario.claim_needs_presence:
+        return town.card_count > 0
+    return state.card_presence_in(town_id) > 0
 
 
 def legal_resolutions(state: GameState, side: Side) -> list[str]:
@@ -458,7 +462,7 @@ def apply_insurgency_turn(state: GameState, turn: InsurgencyTurn) -> None:
     if turn.resolve is not None:
         if not _can_declare(state, turn.resolve, Side.INSURGENCY):
             raise IllegalMove(
-                f"Insurgency cannot declare {turn.resolve}: no cards there, "
+                f"Insurgency cannot declare {turn.resolve}: no card presence there, "
                 f"or already resolved"
             )
         resolve_town(state, turn.resolve, Side.INSURGENCY)
@@ -810,8 +814,10 @@ def prepare_turn(state: GameState) -> None:
 
 
 def town_is_uncontested(town: Town) -> bool:
-    """Whether nobody has committed anything here — no troops, no cards."""
-    return town.troops == 0 and town.card_count == 0
+    """Whether nobody has committed any presence here — no troops, and no
+    cards worth anything. A pile of decoys alone is not a claim (2026-12-05):
+    it could not be declared, so the sweep leaves it open too."""
+    return town.troops == 0 and sum(c.presence for c in town.cards) == 0
 
 
 def _end_game(state: GameState, reason: str, code: str = stats.END_BOARD) -> None:

@@ -103,7 +103,7 @@ The tunable knobs, and where the tuning pressure lives.
 | Town production | 1, at Everlan and Kirn only | Troops the town can build per turn. |
 | Supply per troop | 2 | Divides network supply into a troop ceiling. |
 | Infantry — Presence | 3 | Deliberately higher than one card so troops are "heavy." |
-| Infantry — Movement | 1 | Edges per turn. |
+| Infantry — Movement | 1 | Adjacent locations per turn. |
 | Infantry — Peek | 1 | Cards a stationary troop turns face up each turn. |
 | Rebel hand size | 5 | Drawn and fully placed each Insurgency turn. |
 | Rebel deck size | 60 | Finite, no reshuffle. Sets game length. |
@@ -215,6 +215,8 @@ The consequence worth knowing is that your opponent gets the first shot at anyth
 
 **Why:** without it there is a degenerate line where the Empire resolves empty towns from anywhere, freezing the map for free, shrinking the board and forcing the Insurgency to overstack. The requirement closes it and reads correctly — you cannot force a confrontation somewhere you do not exist.
 
+**For the rebels, presence means presence, not cards** (2026-12-05). A pile of nothing but decoys used to be enough to declare, and against an empty garrison it tied 0-0 and handed the location to the Empire, on a tie the rebels had started. That read as a rules accident rather than a decision. The rebels now need cards worth more than 0 in the pile; the end-of-game sweep leaves a decoy-only location with no troops open for the same reason. The Empire is unaffected, since a troop is always worth something. **Whether a pile is worth anything is hidden from the Empire**, so the Resolve phase is still entered, and its public list of locations still names, every seeded location, and the rebels' own client narrows the list from the faces only it is sent: skipping the phase would announce that every pile on the board is a bluff. One logged game, table 984120, resolves a decoy pile; `sim/replay.py` replays the logs under the older rule, which is strictly looser.
+
 ### 6. The Insurgency must place its entire hand every turn
 
 **Why:** forced placement is what makes pile height uninformative. If cards could be held, you would place only when it helped, and pile growth would start to correlate with real presence — the Empire could read the board directly. Being forced to dump an all-dummy hand somewhere generates the noise the entire bluffing layer depends on.
@@ -287,6 +289,12 @@ When the table scores locations, whoever wins a resolution also banks the locati
 
 **Rescoring 500 existing bot games per pairing** with value added after the fact (nobody playing for it): Monolith against Mist goes from 34% / 41% / 25% (Empire / rebels / draw) to 1% / 99% / 0% at value 1, with locations 91% of all points. Mist already plays for ground — it takes 0-point wins for denial — and claims about 9 of 12 locations in 11 rounds, close to the one-resolution-per-turn cap; Monolith claims about 3. So the measurement says no Empire bot plays for territory, not that the Empire loses: a value-aware Empire bot is the next instrument. Draws all but vanish, which takes most of the urgency out of the tie-breaker. Reasoning and plan on issue #1.
 
+### 12. A map is a grid of location tiles; adjacency is touching (2026-12-05)
+
+A map is a rectangle of cells, each a location key or `-` for empty, and two locations connect exactly when their cells share a side — no diagonals, and no list of roads. `maps/*.json` carries `grid` (rows of key strings; keys are strings so a large map can run past Z) and `towns` keyed by grid key; position and adjacency are derived at load, by `sim/config.py::grid_layout` and `Scenario::gridLayout`, which refuse ragged rows, a key placed twice or not at all, and a map in more than one piece.
+
+**Why:** the physical game. On a table a map is location cards laid edge to edge, and a game definition becomes a layout someone can reproduce from a line of letters — a separate road list has no physical form and lets a map say things a table cannot. It also opens the shapes the single 3x4 lattice never explored: choke points, separate regions, gaps. It changed nothing about grid12, whose seventeen roads were already exactly its orthogonal neighbours; the derived edge list equals the hand-written one in order, so every parity fixture held. On BGA the road lines are gone and tiles touch, since touching *is* the connection.
+
 ---
 
 ## Implementation Notes
@@ -295,7 +303,7 @@ Rules content is **data, not code**, so the numbers above can be tuned without t
 
 - `data/units.json` — unit types: presence, movement, peek.
 - `data/cards.json` — card types: presence value, share of deck.
-- `maps/*.json` — pure geography: towns (id, label, x/y for rendering), edges.
+- `maps/*.json` — pure geography: a grid of location keys and the towns keyed by them; position and adjacency are derived (Decision 12).
 - `scenarios/*.json` — references a map and sets the knobs: hand size, deck size and composition, generation rate, starting Empire placement.
 
 Map and scenario are split because every parameter is still a guess. The separation allows the same board to be run at many parameter settings without duplicating the graph, which is exactly the sweep needed to settle the tuning questions.

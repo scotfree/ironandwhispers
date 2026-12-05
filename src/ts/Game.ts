@@ -86,9 +86,9 @@ export class Game {
         this.side = gamedatas.you;
         this.hand = gamedatas.hand ?? [];
 
-        // #iaw-shell exists only to be measured: the narrow-screen layout is a
-        // container query on it, so it follows the game area's width rather
-        // than the window's.
+        // #iaw-shell exists only to be measured: the narrow-screen layout is
+        // switched on it by watchWidth, so it follows the game area's width
+        // rather than the window's.
         this.bga.gameArea.getElement().insertAdjacentHTML('beforeend', `
             <div id="iaw-shell">
             <div id="iaw-table">
@@ -99,6 +99,7 @@ export class Game {
                             <span class="iaw-state-side">${this.sideTitle()}</span>
                             <span id="iaw-clock"></span>
                         </div>
+                        <div id="iaw-card-counts"></div>
                         <div id="iaw-phases"></div>
                     </div>
                     <div id="iaw-zoom"></div>
@@ -124,9 +125,16 @@ export class Game {
             gamedatas.towns,
             this.side,
         );
-        this.board.onBoardChanged(() => this.renderArmies());
+        // The card counts are derived from the board, like the armies, so they
+        // are redrawn whenever it changes: a look or a resolution turns cards
+        // face up, and nothing else would tell the state box.
+        this.board.onBoardChanged(() => {
+            this.renderArmies();
+            this.renderCardCounts();
+        });
         this.board.setLastResolved(gamedatas.lastResolved);
         this.board.render();
+        this.watchWidth();
         // The silhouettes are files, so they arrive after the first paint. The
         // board is drawn and usable without them. The prose beside it draws
         // them too, as icons, so that is redrawn once they land.
@@ -211,6 +219,97 @@ export class Game {
                 .replace('${size}', String(deckSize)),
             _('${hand} in hand').replace('${hand}', String(handCount)),
         ].map(part => `<span>${part}</span>`).join(' ');
+    }
+
+    /**
+     * What the deck is made of, and how much of it is face up on the table.
+     *
+     * Both halves are public, and only public: the deck's composition is in the
+     * scenario, and a face-up card is on the table for everyone. Face-down
+     * cards and the hand are left out even for the rebels, who know their own,
+     * so that both sides read identical numbers here — the line is a fact about
+     * the table, not about what one player happens to remember. Subtracting
+     * one from the other is how a player bounds what is still unseen.
+     *
+     * Types come from the scenario rather than being written in as +0 and +1,
+     * so graded cards (open question 2) need nothing changed here.
+     */
+    renderCardCounts(): void {
+        const element = document.getElementById('iaw-card-counts');
+        if (!element) {
+            return;
+        }
+        const scenario = this.gamedatas.scenario;
+
+        const faceUp: Record<string, number> = {};
+        Object.values(this.board.allTowns()).forEach(town => {
+            town.revealed.forEach(card => {
+                if (card.type !== null) {
+                    faceUp[card.type] = (faceUp[card.type] ?? 0) + 1;
+                }
+            });
+        });
+
+        // Cheapest card first, the order a player reads a deck in.
+        const types = Object.keys(scenario.deck)
+            .filter(type => scenario.cardTypes[type])
+            .sort((a, b) => scenario.cardTypes[a].presence - scenario.cardTypes[b].presence);
+
+        const row = (counts: Record<string, number>) => types.map(type =>
+            `<span class="iaw-card-count">${counts[type] ?? 0}&times;${
+                presenceHtml(scenario.cardTypes[type].presence, '', scenario.cardTypes[type].label)}</span>`,
+        ).join('');
+
+        element.innerHTML = `
+            <div title="${_('Every card in the game, by what it is worth')}">
+                <span class="iaw-card-counts-label">${_('In the deck')}</span>${row(scenario.deck)}</div>
+            <div title="${_('Cards face up anywhere on the board, by what they are worth. Face-down cards are not counted, for either side.')}">
+                <span class="iaw-card-counts-label">${_('Face up')}</span>${row(faceUp)}</div>
+        `;
+    }
+
+    /**
+     * Choose one of three layouts from the game area's width:
+     *
+     * - **side by side**, the board and the column next to each other, when
+     *   both fit;
+     * - **stacked**, the column under the board (2026-12-05), when they do not
+     *   fit side by side but the area is wider than a phone — a wide map such
+     *   as Two Valleys on an ordinary laptop, where swiping between panels on a
+     *   desktop would be strange;
+     * - **narrow**, map and column as two panels to swipe between, on a phone
+     *   (issue #17), where stacking would put the hand a long scroll from the
+     *   map.
+     *
+     * The side-by-side threshold is measured, since the board's width is the
+     * map's: the board, the gap and the column's minimum. The two constants
+     * mirror `#iaw-table`'s gap and `#iaw-side-area`'s min-width in Game.scss.
+     * PHONE_MAX is the old container query's 700px, the width below which the
+     * swipe layout was always used.
+     */
+    private watchWidth(): void {
+        const TABLE_GAP = 24;
+        const SIDE_MIN = 220;
+        const PHONE_MAX = 700;
+
+        const shell = document.getElementById('iaw-shell');
+        const board = document.getElementById('iaw-board');
+        if (!shell || !board) {
+            return;
+        }
+        const check = () => {
+            const width = shell.clientWidth;
+            const sideBySide = width >= board.offsetWidth + TABLE_GAP + SIDE_MIN;
+            const phone = width < PHONE_MAX;
+            shell.classList.toggle('iaw-narrow', !sideBySide && phone);
+            shell.classList.toggle('iaw-stacked', !sideBySide && !phone);
+            // Stacked, the column is drawn as wide as the board above it.
+            shell.style.setProperty('--iaw-board-width', `${board.offsetWidth}px`);
+        };
+        check();
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(check).observe(shell);
+        }
     }
 
     /**
@@ -632,7 +731,7 @@ export class Game {
     }
 
     /**
-     * Draw what the opponent just did: ghost arrows on the roads they used,
+     * Draw what the opponent just did: ghost arrows across the edges they marched over,
      * their cards above the towns they landed in, and the same lines their own
      * staging panel showed them, in the side column.
      */

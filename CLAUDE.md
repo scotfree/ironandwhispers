@@ -208,6 +208,48 @@ same precedent as the cards still being
 for what it does, and *resistance* is the word to avoid. See *Vocabulary* in `design.md`,
 which records why: neither side is meant to be sympathetic.
 
+**Maps are grids of location tiles, and adjacency is touching** (2026-12-05, branch
+`grid-maps`, Decision 12 in `design.md`). `maps/*.json` is `grid` — rows of location keys,
+`"-"` for an empty cell — and `towns` keyed by grid key. Keys are **strings, not
+characters**: a big map may need more than 26. Two locations connect when their cells share
+a side, no diagonals; there is no edge list. `sim/config.py::grid_layout` and
+`Scenario::gridLayout` derive x/y and edges and refuse ragged rows, a key placed twice or not
+at all, and a disconnected map. The client payload is unchanged — x, y and `edges` are still
+sent — so only the JSON's shape moved. The reason is the physical game: a map is location
+cards laid edge to edge, a game definition becomes a layout you can reproduce from letters,
+and a road list has no physical form. grid12's derived edges equal its old hand-written list
+in order, which is why no parity fixture moved. **Ids stay names** (`ashford`), not keys:
+they are in the database, `empire_start` and the logs.
+
+**Two Valleys is game option 105** ("Map": 0 Twelve Towns, 1 Two Valleys). 5x3 with empty
+cells; Ferrygate is the only link between the valleys; Dunmarrow and Ironwick produce; the
+Empire starts Dunmarrow 3, Brindle 1. Every other parameter is baseline's. **It is kept as a
+design case, not to be rebalanced** (the user's call, 2026-12-05): MonoLoc wins 5% against
+Mist2 with locations scored (39% on grid12), Monolith 24% against Mist (34%). The Empire is
+shut in the west valley — it averages 0.8 of the six locations from Ferrygate east, and the
+rebels take Ferrygate in 40% of games. **`Game::scenario()` loads lazily**, because table
+options live in the database and BGA's docs do not promise them in the constructor; every
+call site is `->scenario()`, not `->scenario`. `Stats::MAP_NUMBERS` / `sim/stats.py`
+record the map as a `limited` table statistic, so BGA's numbers can be split by map.
+`selfplay.php` and `zombie_sweep.php` take `twovalleys` as an extra word; the simulator
+takes `--scenario twovalleys`.
+
+**A pile of decoys is not a claim** (2026-12-05, Decision 5 in `design.md`). The rebels
+need card *presence* above 0 to resolve, not just cards: a decoy pile tied an empty
+garrison 0-0 and handed the Empire the location. The sweep leaves a decoy-only location
+with no troops open likewise. **The phase must not leak it**: `Rules::offeredResolutions`
+enters Resolve, and fills its public `resolvable`, from every *seeded* location; the rebels'
+client narrows the list from the faces only it has (`Resolve.claimable`) and `canDeclare`
+enforces it. Skipping the phase on presence would tell the Empire every pile is a bluff.
+`claim_needs_presence` is a simulator-only scenario field so `sim/replay.py` can replay
+logs from before the rule — table 984120 resolves a decoy pile — and the old rule is a
+strict superset, so newer logs replay identically under it.
+
+**The state box shows the deck's composition and what is face up** (2026-12-05): from
+`scenario.deck`, and counted from face-up cards on the board. Never the face-down cards or
+the hand, for either side — both see identical numbers. The user's framing: only what is
+visible, which a player taking notes would know anyway.
+
 **The manual says "location" for a place on the map**, and reserves *town* and *city* for the
 two legend entries about what those are and what they do. Three words for one thing is the
 failure the Vocabulary decision exists to prevent.
@@ -446,6 +488,17 @@ Done:
   went unused once `MINIMAL_TOWNS` removed the supply arithmetic. The town carrying the
   **result line** draws it small and inline instead: the result is the thing to read there,
   and the two together do not fit. Every other resolved town keeps the large token.
+- **The board is square tiles that touch, with no roads** (2026-12-05). 120x120 tiles, no
+  gap, 14px of table round the edge; the silhouette keeps its 120x104 proportions at the
+  top of the tile, so the shoulder at y = 26 still holds, and the 16px strip under it is
+  where staged and ghost agent chips sit — across the bottom edge would be on top of the
+  tile below. An Empire network is a light purple ground on its tiles and *one* outline
+  round the whole network, never across the joins inside it, so a cut line shows as the
+  outline closing across the gap. Highlights are inset rings rather than glows, because a
+  glow spills onto the touching neighbour. Empty cells draw nothing: bare table. **Arrows
+  are short (44px) and centred on the shared edge**, sideways ones low in the strips under
+  the silhouettes, vertical ones right of centre at 78% of the tile, the count on a token at
+  the tail. The item below describes the gap-and-road board and is history.
 - **March arrows point at the town they arrive in.** The head was `markerWidth="4"` against
   `stroke-width: 8` — the default `markerUnits` being multiples of stroke width — so it drew
   **32px** wide in a gap between two horizontally adjacent boxes that is only
@@ -500,6 +553,13 @@ Done:
   520 to match, so BGA scales a phone to about three quarters rather than half. Squeezing
   both side by side was rejected: everything shrinks past use. Selecting a card and then a
   location now spans the two panels on a phone; that is the accepted cost.
+  **Three layouts since 2026-12-05**, chosen by `Game.watchWidth` measuring the board,
+  because its width now depends on the map: side by side when the board and the column's
+  220px minimum fit; **stacked**, the column under the board at the board's width, when they
+  do not but the area is 700px or more — Two Valleys (628px) on an ordinary laptop, the
+  user's choice over swiping on a desktop; and the swipe panels below 700px. Two Valleys on
+  a phone is still wider than the panel and scrolls inside it — `game_interface_width.min`
+  is 520 and raising it shrinks every map on phones, so it was left.
 - **169 PHP tests** against SQLite, plus `tests/selfplay.php` for cross-engine comparison.
 - **Heuristic bots** on both sides, and a solo game against one.
 - **`GlobEmpire`, the bot that plays the way the game is played well** (`sim/bots.py`,
@@ -709,7 +769,7 @@ design.md              Decisions & Constraints, measurements, rejected alternati
                        (the source of truth for design)
 data/units.json        presence / movement / peek per unit type
 data/cards.json        presence value per card type
-maps/*.json            geography: towns with x/y, edges
+maps/*.json            geography: a grid of location keys, towns keyed by them
 scenarios/*.json       references a map, sets the knobs. `baseline` is the game;
                        `flat`, `graded36`, `blind`, `flat_blind`, `graded36_blind`
                        are controls, kept so the measurements can be re-run
@@ -1198,9 +1258,10 @@ ones a PHP port is most likely to break:
   pile height uninformative and what makes the deck an exact clock. It also makes the game
   length deterministic at `deck_size / hand_size` turns.
 - **You may only resolve a town where you have presence** (Decision 5) — Empire needs a
-  troop there, Insurgency needs a card in the pile. Without this the Empire freezes empty
+  troop there, Insurgency needs cards worth more than 0 in the pile (2026-12-05; see
+  *A pile of decoys is not a claim* above). Without this the Empire freezes empty
   towns from anywhere for free. **The end-of-game sweep obeys the same rule**: a town with
-  no troops and no cards is left open rather than handed to whoever wins ties, which
+  no troops and no card presence is left open rather than handed to whoever wins ties, which
   otherwise filled the log with "the Empire takes it for 0" about towns nobody was ever in.
   `Rules::townIsUncontested` / `town_is_uncontested` is the test, and the end-of-game
   invariant in the tests is now "resolved *or* uncontested", not "resolved".

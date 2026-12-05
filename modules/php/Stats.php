@@ -39,8 +39,14 @@ class Stats
         'lone_garrisons_lost', 'empire_resolutions', 'rebels_resolutions',
         'first_battle_round', 'cards_looked', 'bluffs_captured',
         'starvation_warnings', 'starvation_losses', 'cards_unplayed',
-        'empire_bot', 'rebels_bot',
+        'empire_bot', 'rebels_bot', 'map',
     ];
+
+    /**
+     * The `map` statistic's value for each map: option 105's value, so BGA's
+     * statistics can be split by map. sim/stats.py has the same table.
+     */
+    public const MAP_NUMBERS = ['grid12' => 0, 'twovalleys' => 1];
     public const FLOATS = [
         'empire_presence_overcome_pct', 'rebel_presence_captured_pct', 'empire_garrisons_mean',
     ];
@@ -72,6 +78,10 @@ class Stats
         $this->table->init(self::BOOLS, false);
         $this->table->set('empire_bot', $empireBot);
         $this->table->set('rebels_bot', $rebelsBot);
+        if (!isset(self::MAP_NUMBERS[$this->scenario->mapId])) {
+            throw new \RuntimeException("no map statistic number for {$this->scenario->mapId}");
+        }
+        $this->table->set('map', self::MAP_NUMBERS[$this->scenario->mapId]);
         // Only ever set a bool to true: BGA's `set` turns false into '' in SQL
         // and the table fails to create. `init` above has already made it false.
         if ($locationValue) {

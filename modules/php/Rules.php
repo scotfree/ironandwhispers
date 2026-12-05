@@ -447,9 +447,39 @@ final class Rules
         if ($town['resolved']) {
             return false;
         }
+        // Cards alone are not enough for the rebels: a pile of nothing but
+        // decoys would tie an empty garrison 0-0 and hand the town to the
+        // Empire (2026-12-05).
         return $side === self::EMPIRE
             ? $town['troops'] > 0
-            : self::townCardCount($town) > 0;
+            : self::cardPresence($town) > 0;
+    }
+
+    /**
+     * The towns the Resolve phase is *offered* on, which is public.
+     *
+     * For the Empire that is exactly what it may resolve — troops are public.
+     * For the rebels it is every seeded town, a superset: whether a pile is
+     * worth more than nothing is hidden from the Empire, so neither entering
+     * the phase nor its public args may depend on it. The rebels' own client
+     * narrows the list from the faces only it is sent, and `canDeclare` holds
+     * the line on the server.
+     *
+     * @param array<string, array> $towns
+     * @return string[]
+     */
+    public static function offeredResolutions(array $towns, string $side): array
+    {
+        if ($side === self::EMPIRE) {
+            return self::legalResolutions($towns, $side);
+        }
+        $ids = [];
+        foreach (self::unresolvedTownIds($towns) as $townId) {
+            if (self::townCardCount($towns[$townId]) > 0) {
+                $ids[] = $townId;
+            }
+        }
+        return $ids;
     }
 
     /**
@@ -457,7 +487,8 @@ final class Rules
      * @return string[]
      */
     /**
-     * Whether nobody has committed anything here — no troops, no cards.
+     * Whether nobody has committed any presence here — no troops, and no cards
+     * worth anything. A pile of decoys alone is not a claim (2026-12-05).
      *
      * Presence is required to *declare* a resolution (Decision 5), and the same
      * rule applies to the sweep at the end of the game: a town neither side
@@ -469,7 +500,7 @@ final class Rules
      */
     public static function townIsUncontested(array $town): bool
     {
-        return $town['troops'] === 0 && self::townCardCount($town) === 0;
+        return $town['troops'] === 0 && self::cardPresence($town) === 0;
     }
 
     public static function legalResolutions(array $towns, string $side): array

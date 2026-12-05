@@ -129,6 +129,14 @@ class Scenario:
     # rule as it was: place the whole hand, refill to `hand_size`.
     rebels_hold_cards: bool = False
 
+    # Whether the rebels need card presence above 0 to declare a resolution,
+    # rather than merely cards (2026-12-05). Simulator only, like the old
+    # consume_troops knob: the shipped game always requires it. False exists so
+    # sim/replay.py can replay games logged before the rule, one of which
+    # (table 984120) resolves a pile of decoys. The old rule is strictly looser,
+    # so a game logged under the new one replays the same either way.
+    claim_needs_presence: bool = True
+
     # Whether resolution spends the troops committed to it. True is the real
     # rule; False exists so the notebook can reproduce the experiment that
     # established why it has to be True. See Decision 3 in the design doc.
@@ -234,22 +242,103 @@ def load_card_types() -> dict[str, CardType]:
     }
 
 
+EMPTY_CELL = "-"
+
+
+def grid_layout(map_id: str, grid: list[list[str]], keys: set[str]
+                ) -> tuple[dict[str, tuple[int, int]], list[tuple[str, str]]]:
+    """Positions and adjacency from a map's grid of location keys.
+
+    A map is a rectangle of cells, each a location key or "-" for empty. Two
+    locations are connected when their cells share a side; there are no roads
+    to list, because on the table a map is location cards laid edge to edge.
+    Keys are strings, not characters, so a big map can run past Z.
+
+    Edges come out horizontal pairs row by row, then vertical pairs column by
+    column — the order grid12's hand-written edge list used, so nothing that
+    happens to depend on edge order moves.
+
+    Refuses ragged rows, a key placed twice or not at all, a key with no
+    definition, and a map in more than one piece.
+    """
+    if not grid or not all(isinstance(row, list) for row in grid):
+        raise ValueError(f"map {map_id}: grid must be a list of rows, each a list of keys")
+    width = len(grid[0])
+    if any(len(row) != width for row in grid):
+        raise ValueError(f"map {map_id}: grid rows differ in length")
+
+    positions: dict[str, tuple[int, int]] = {}
+    for y, row in enumerate(grid):
+        for x, key in enumerate(row):
+            if key == EMPTY_CELL:
+                continue
+            if key not in keys:
+                raise ValueError(f"map {map_id}: grid names undefined location {key!r}")
+            if key in positions:
+                raise ValueError(f"map {map_id}: location {key!r} appears twice in the grid")
+            positions[key] = (x, y)
+    missing = keys - set(positions)
+    if missing:
+        raise ValueError(f"map {map_id}: locations not on the grid: {sorted(missing)}")
+
+    def cell(x: int, y: int) -> str | None:
+        key = grid[y][x]
+        return None if key == EMPTY_CELL else key
+
+    edges: list[tuple[str, str]] = []
+    for y in range(len(grid)):
+        for x in range(width - 1):
+            a, b = cell(x, y), cell(x + 1, y)
+            if a and b:
+                edges.append((a, b))
+    for x in range(width):
+        for y in range(len(grid) - 1):
+            a, b = cell(x, y), cell(x, y + 1)
+            if a and b:
+                edges.append((a, b))
+
+    # Connected: every location reachable from the first.
+    adjacency: dict[str, set[str]] = {k: set() for k in positions}
+    for a, b in edges:
+        adjacency[a].add(b)
+        adjacency[b].add(a)
+    start = next(iter(positions))
+    seen = {start}
+    frontier = [start]
+    while frontier:
+        current = frontier.pop()
+        for neighbor in adjacency[current]:
+            if neighbor not in seen:
+                seen.add(neighbor)
+                frontier.append(neighbor)
+    if len(seen) != len(positions):
+        cut_off = sorted(set(positions) - seen)
+        raise ValueError(f"map {map_id}: not connected; cut off from {start!r}: {cut_off}")
+
+    return positions, edges
+
+
 def load_map(map_id: str) -> GameMap:
     raw = _load_json(MAPS_DIR / f"{map_id}.json")
+    defs = raw["towns"]
+    positions, key_edges = grid_layout(map_id, raw["grid"], set(defs))
+
+    # Towns in reading order of the grid, so the order is a property of the
+    # layout rather than of how the file happens to list them.
+    ordered = sorted(positions, key=lambda k: (positions[k][1], positions[k][0]))
+    ids = {key: defs[key]["id"] for key in defs}
+    if len(set(ids.values())) != len(ids):
+        raise ValueError(f"map {map_id}: two locations share an id")
     towns = tuple(
-        TownDef(id=t["id"], label=t["label"], x=t["x"], y=t["y"],
-                supply=t.get("supply", 1), production=t.get("production", 0),
-                value=t.get("value", 1))
-        for t in raw["towns"]
+        TownDef(id=defs[k]["id"], label=defs[k]["label"],
+                x=positions[k][0], y=positions[k][1],
+                supply=defs[k].get("supply", 1),
+                production=defs[k].get("production", 0),
+                value=defs[k].get("value", 1))
+        for k in ordered
     )
-    known = {t.id for t in towns}
-    edges = []
-    for a, b in raw["edges"]:
-        if a not in known or b not in known:
-            raise ValueError(f"map {map_id}: edge references unknown town {a}-{b}")
-        edges.append((a, b))
-    return GameMap(id=raw["id"], label=raw["label"], towns=towns,
-                   edges=tuple(edges))
+    edges = tuple((ids[a], ids[b]) for a, b in key_edges)
+    return GameMap(id=raw["id"], label=raw["label"], towns=towns, edges=edges)
 
 
 def load_scenario(scenario_id: str, **overrides) -> Scenario:
@@ -279,6 +368,7 @@ def load_scenario(scenario_id: str, **overrides) -> Scenario:
         empire_wins_ties=raw["empire_wins_ties"],
         location_value=raw.get("location_value", False),
         rebels_hold_cards=raw.get("rebels_hold_cards", False),
+        claim_needs_presence=raw.get("claim_needs_presence", True),
     )
 
     for key, value in overrides.items():
