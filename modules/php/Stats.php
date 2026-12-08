@@ -43,7 +43,7 @@ class Stats
     ];
 
     /**
-     * The `map` statistic's value for each map: option 105's value, so BGA's
+     * The `map` statistic's value for each map: option 106's value, so BGA's
      * statistics can be split by map. sim/stats.py has the same table.
      */
     public const MAP_NUMBERS = ['grid12' => 0, 'twovalleys' => 1];

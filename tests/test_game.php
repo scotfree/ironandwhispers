@@ -41,7 +41,7 @@ function test_setup_builds_the_map_the_deck_and_the_garrison(): void
     assertSame(Rules::INSURGENCY, $game->toMove(), 'the scenario says the Insurgency opens');
 }
 
-function test_option_105_chooses_the_map(): void
+function test_option_106_chooses_the_map(): void
 {
     $game = newGame(map: Game::MAP_TWO_VALLEYS);
     assertSame('twovalleys', $game->scenario()->mapId);
@@ -57,7 +57,7 @@ function test_option_105_chooses_the_map(): void
     assertSame($game->scenario()->edges, $sent['edges']);
 }
 
-function test_without_option_105_the_map_is_twelve_towns(): void
+function test_without_option_106_the_map_is_twelve_towns(): void
 {
     // A table created before the option existed has no value for it at all.
     $game = new Game();
@@ -65,7 +65,7 @@ function test_without_option_105_the_map_is_twelve_towns(): void
     assertSame('grid12', $game->scenario()->mapId);
 }
 
-function test_every_value_of_option_105_names_a_scenario_that_loads(): void
+function test_every_value_of_option_106_names_a_scenario_that_loads(): void
 {
     $options = json_decode((string) preg_replace('#^\s*//.*$#m', '',
         (string) file_get_contents(dirname(__DIR__) . '/gameoptions.jsonc')), true);

@@ -92,7 +92,7 @@ function test_a_solo_game_records_which_bot_played(): void
     assertSame(0, $game->bga->tableStats->values['rebels_bot'], 'a person plays the rebels');
 }
 
-function test_the_map_statistic_is_option_105s_value(): void
+function test_the_map_statistic_is_option_106s_value(): void
 {
     // 2026-12-05: so BGA's statistics can be split by map.
     foreach (array_keys(Game::SCENARIO_FOR_MAP) as $option) {

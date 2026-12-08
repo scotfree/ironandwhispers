@@ -148,7 +148,7 @@
   // Game::SCENARIO_FOR_MAP — because the Empire's starting garrison names
   // locations on the map; every other parameter is the same on both. Two
   // Valleys is the experiment: two halves joined through one location.
-  "105": {
+  "106": {
     "name": "Map",
     "values": {
       "0": {

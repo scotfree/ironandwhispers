@@ -5,7 +5,7 @@
  * the rest of the turn. Run by hand, like selfplay.php:
  *
  *   php tests/zombie_sweep.php
- *   php tests/zombie_sweep.php twovalleys    # on another map (option 105)
+ *   php tests/zombie_sweep.php twovalleys    # on another map (option 106)
  *
  * Found the dropped-resolution bug in Game::playZombieTurn (2026-10-22).
  */

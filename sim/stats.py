@@ -33,7 +33,7 @@ def definitions() -> dict[str, dict]:
 
 _DEFAULTS = {"int": 0, "float": 0.0, "bool": False}
 
-# The `map` statistic's value for each map: option 105's value on BGA, so
+# The `map` statistic's value for each map: option 106's value on BGA, so
 # statistics can be split by map. modules/php/Stats.php has the same table.
 MAP_NUMBERS = {"grid12": 0, "twovalleys": 1}
 

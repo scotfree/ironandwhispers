@@ -71,7 +71,7 @@ def test_whole_games_satisfy_the_identities_the_definitions_imply(empire, rebels
 
 def test_the_map_statistic_has_a_number_for_every_map_and_records_it():
     """2026-12-05: so BGA's statistics can be split by map. The numbers are
-    option 105's values; tests/test_stats.php checks the PHP table against the
+    option 106's values; tests/test_stats.php checks the PHP table against the
     option itself."""
     from .config import MAPS_DIR
     assert set(stats.MAP_NUMBERS) == {p.stem for p in MAPS_DIR.glob("*.json")}

@@ -221,7 +221,7 @@ and a road list has no physical form. grid12's derived edges equal its old hand-
 in order, which is why no parity fixture moved. **Ids stay names** (`ashford`), not keys:
 they are in the database, `empire_start` and the logs.
 
-**Two Valleys is game option 105** ("Map": 0 Twelve Towns, 1 Two Valleys). 5x3 with empty
+**Two Valleys is game option 106** ("Map": 0 Twelve Towns, 1 Two Valleys). 5x3 with empty
 cells; Ferrygate is the only link between the valleys; Dunmarrow and Ironwick produce; the
 Empire starts Dunmarrow 3, Brindle 1. Every other parameter is baseline's. **It is kept as a
 design case, not to be rebalanced** (the user's call, 2026-12-05): MonoLoc wins 5% against

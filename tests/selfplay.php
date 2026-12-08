@@ -6,7 +6,7 @@
  *   php tests/selfplay.php 200 heuristic          # the old Empire bot
  *   php tests/selfplay.php 200 glob heuristic     # the old rebel bot
  *   php tests/selfplay.php 200 monoloc mist2 locations   # with location value (option 103)
- *   php tests/selfplay.php 200 monoloc mist2 locations twovalleys   # on Two Valleys (option 105)
+ *   php tests/selfplay.php 200 monoloc mist2 locations twovalleys   # on Two Valleys (option 106)
  *
  * After the two bots, the words may come in any order: `locations` turns on
  * option 103, and a scenario id from Game::SCENARIO_FOR_MAP picks the map.

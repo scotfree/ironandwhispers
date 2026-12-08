@@ -102,7 +102,7 @@ class Game extends \Bga\GameFramework\Table
      * and are shared with the simulator, so retuning does not mean touching
      * PHP. Absent — a table from before the option — it is Twelve Towns.
      */
-    public const OPT_MAP = 105;
+    public const OPT_MAP = 106;
     public const MAP_TWELVE_TOWNS = 0;
     public const MAP_TWO_VALLEYS = 1;
     public const SCENARIO_FOR_MAP = [
@@ -150,7 +150,7 @@ class Game extends \Bga\GameFramework\Table
     }
 
     /**
-     * The scenario this table plays, chosen by game option 105.
+     * The scenario this table plays, chosen by game option 106.
      *
      * Loaded on first use rather than in the constructor, because the
      * constructor is too early to read a table option: BGA's Table reference
