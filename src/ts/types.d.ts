@@ -147,8 +147,16 @@ interface ArmyView {
     supplyAvailable: number;
     /** How many of its towns actually feed it: a rebel-won town feeds nothing. */
     supplyTowns: number;
-    /** Troops it is under notice to lose at the end of the Empire's next turn. */
+    /**
+     * Troops it will lose to starvation: at the end of the Empire's next turn
+     * as the board stands, at the end of this one while the Empire is staging.
+     */
     starving: number;
+    /**
+     * While the Empire is staging: how far over its ceiling an army is that
+     * carries no mark yet, so will be put under notice when the turn is sent.
+     */
+    goingShort: number;
 }
 
 /** A move staged in the client, before it is sent. */

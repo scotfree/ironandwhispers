@@ -85,6 +85,8 @@ export class EmpireTurn {
 
     onLeavingState() {
         this.reset();
+        this.game.board.setProjection(null);
+        this.game.board.onTroopDrag(null);
         this.game.board.clearInteraction();
         this.game.setStagingText('');
         this.game.clearZoom();
@@ -138,8 +140,13 @@ export class EmpireTurn {
             return;
         }
 
+        // One troop per gesture, as a pawn is moved on a table (2026-12-08):
+        // pick a town up, put one troop down next door, and the hand is empty
+        // again. It used to be a mode — every click on a neighbour sent one
+        // more, and you clicked the source again to leave — which had no
+        // physical counterpart and was easy to forget you were in.
         if (this.source === null) {
-            if (this.marchableFrom().includes(townId)) {
+            if (this.canSendFrom(townId)) {
                 this.source = townId;
             }
             this.refresh();
@@ -152,12 +159,72 @@ export class EmpireTurn {
             return;
         }
 
-        // Clicking a neighbour marches one more troop into it, so a stack moves
-        // by clicking the same town repeatedly.
-        if (this.game.board.neighborsOf(this.source).includes(townId) && this.marchable(this.source) > 0) {
-            this.addMove(this.source, townId);
+        if (this.destinationsFrom(this.source).includes(townId)) {
+            this.moveOne(this.source, townId);
+            this.source = null;
+            this.refresh();
+            return;
         }
+
+        // Somewhere else entirely: pick that up instead, if there is anything
+        // there to send.
+        this.source = this.canSendFrom(townId) ? townId : null;
         this.refresh();
+    }
+
+    /**
+     * Stage one troop from `from` to `to`. Sending a troop back the way it came
+     * this turn takes that march back rather than staging a second one — what
+     * picking the pawn up and putting it back means on a table. It is the only
+     * thing it could mean anyway: a troop that arrives this turn may not march
+     * on, so it cannot be a new march.
+     */
+    private moveOne(from: string, to: string): void {
+        const back = this.moves.find(move => move.from === to && move.to === from);
+        if (back) {
+            back.count -= 1;
+            if (back.count === 0) {
+                this.moves = this.moves.filter(move => move !== back);
+            }
+            return;
+        }
+        if (this.marchable(from) > 0 && this.game.board.neighborsOf(from).includes(to)) {
+            this.addMove(from, to);
+        }
+    }
+
+    /** Whether anything can be sent from a town: a troop free to march, or one to take back. */
+    private canSendFrom(townId: string): boolean {
+        return this.marchable(townId) > 0 || this.moves.some(move => move.to === townId);
+    }
+
+    /** Where a troop picked up in `from` may be put down. */
+    private destinationsFrom(from: string): string[] {
+        return this.game.board.neighborsOf(from).filter(to =>
+            this.marchable(from) > 0 || this.moves.some(move => move.from === to && move.to === from));
+    }
+
+    /**
+     * Dragging a pawn is the same gesture as two clicks. Starting a drag only
+     * marks where it may land — it must not redraw the board, which would
+     * replace the very element being dragged and end the drag.
+     */
+    private troopDragHandlers() {
+        return {
+            onStart: (from: string) => {
+                this.source = null;
+                this.game.board.setSelectable(this.canSendFrom(from) ? this.destinationsFrom(from) : []);
+                this.game.board.setSelected([from]);
+            },
+            onEnd: () => this.refresh(),
+            onDrop: (from: string, to: string) => {
+                if (this.destinationsFrom(from).includes(to)) {
+                    this.moveOne(from, to);
+                }
+                this.source = null;
+                this.refresh();
+            },
+        };
     }
 
     private addMove(from: string, to: string): void {
@@ -167,13 +234,6 @@ export class EmpireTurn {
         } else {
             this.moves.push({ from, to, count: 1 });
         }
-    }
-
-    /** Towns troops may march out of. */
-    private marchableFrom(): string[] {
-        return Object.keys(this.game.board.allTowns()).filter(
-            townId => this.marchable(townId) > 0,
-        );
     }
 
     /**
@@ -305,6 +365,10 @@ export class EmpireTurn {
             }
         });
         this.game.board.setTroopDelta(delta);
+        // Supply follows the staging: networks, armies and who is starving are
+        // all drawn from the board as this turn will leave it.
+        this.game.board.setProjection(townId => this.projected(townId));
+        this.game.board.onTroopDrag(this.step === 'move' ? this.troopDragHandlers() : null);
         this.game.board.setBuildDelta({ ...this.produce });
         this.game.board.setMoveArrows(this.moves);
         this.game.board.setLossDelta(this.step === 'starve' ? { ...this.disband } : {});
@@ -337,10 +401,10 @@ export class EmpireTurn {
             return { text: _('${you} may build: click a highlighted town, again for another troop') };
         }
         if (this.source === null) {
-            return { text: _('${you} may select a town to move troops from') };
+            return { text: _('${you} may pick up a troop: click a town, or drag its troops to a neighbour') };
         }
         return {
-            text: _('${you} must select where to move troops from ${town} to'),
+            text: _('${you} must choose where the troop from ${town} goes'),
             args: { town: this.townLabel(this.source) },
         };
     }
@@ -360,9 +424,9 @@ export class EmpireTurn {
             return this.buildable().filter(id => this.buildRoom(id) > 0);
         }
         if (this.source !== null) {
-            return this.game.board.neighborsOf(this.source);
+            return this.destinationsFrom(this.source);
         }
-        return this.marchableFrom();
+        return Object.keys(this.game.board.allTowns()).filter(townId => this.canSendFrom(townId));
     }
 
     private stagingHtml(): string {
@@ -414,9 +478,9 @@ export class EmpireTurn {
 
         if (this.step === 'move') {
             lines.push(this.source === null
-                ? `<div class="iaw-hint">${_('Click a town with troops to march from. Highlighted towns are the ones that have any.')}</div>`
-                : `<div class="iaw-hint">${_('Click a neighbour to send a troop there, again to send another.')}
-                   ${_('Click')} <b>${this.townLabel(this.source)}</b> ${_('again to march from somewhere else instead.')}</div>`);
+                ? `<div class="iaw-hint">${_('Troops march one at a time: click a town and then a neighbour, or drag a troop across. Send a troop back where it came from to take its march back.')}</div>`
+                : `<div class="iaw-hint">${_('Click a neighbour to send one troop there.')}
+                   ${_('Click')} <b>${this.townLabel(this.source)}</b> ${_('again to put it down.')}</div>`);
         }
 
         return lines.join('');

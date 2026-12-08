@@ -110,6 +110,9 @@
 .iaw-town.net-w::after {
   border-left-width: 3px;
 }
+.iaw-town.net-short::after {
+  border-color: #c0392b;
+}
 .iaw-town.selectable {
   --art-fill: rgb(82.7058823529%, 91.3176470588%, 100%);
   --art-stroke: #0a84ff;
@@ -181,6 +184,19 @@
 .iaw-town > *:not(.iaw-town-frame) {
   position: relative;
   z-index: 1;
+}
+
+.iaw-town > .iaw-town-supply {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  z-index: 3;
+  font: bold 11px/1 sans-serif;
+  color: #2b2b2b;
+}
+.iaw-town > .iaw-town-supply.denied {
+  color: #999;
+  text-decoration: line-through;
 }
 
 .iaw-town-name {
@@ -1242,6 +1258,10 @@
   --art-stroke: rgb(0%, 36.8099239696%, 73.9215686275%);
   outline: 6px solid rgb(0%, 36.8099239696%, 73.9215686275%);
   outline-offset: -6px;
+}
+
+.iaw-troops[draggable=true] {
+  cursor: grab;
 }
 
 .iaw-card.dragging {

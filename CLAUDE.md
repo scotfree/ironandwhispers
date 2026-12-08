@@ -533,6 +533,25 @@ Done:
   `${g_gamethemeurl}rules.html`, beside `img/`. It used to link out to GitHub because `*.md`
   is excluded from the deploy and the rules were not on the BGA server; an HTML manual is
   not excluded, so there is no external site and nothing to configure.
+- **Troops march one at a time, like pawns** (2026-12-08). Click a town, click a neighbour:
+  one troop goes and the hand is empty again; or drag the pawn across, which is the same
+  gesture. It replaced a mode in which each click on a neighbour sent another troop and you
+  clicked the source again to leave it. **Sending a troop back the way it came takes that
+  march back** rather than staging a second — the only thing it could mean, since an
+  arriving troop may not march on (`EmpireTurn.moveOne`). While marching, a click on the
+  pawn is a click on its town, not the troop details. A drag start only marks targets and
+  must not redraw the board, which would replace the element being dragged.
+- **Supply follows the staging** (2026-12-08). `BoardView.setProjection` takes the troops
+  as the staged turn will leave them, and while it is set the network tint and outline, the
+  army list and the starving pulse are all drawn from that board — a march that repairs a
+  line clears the warning at once, one that cuts it shows two armies at once.
+  `BoardView.supplyState` mirrors the engine's `required_losses` / `_attrition`: a network
+  carrying a mark that is still over its ceiling starves this turn, one over without a mark
+  is going short, one under is clear. A network over its ceiling is outlined **red**. Without
+  a projection (the Rebels watching) it is the server's marks, as before.
+- **Each tile shows its own supply as a small number top left** (2026-12-08), as a printed
+  tile would: on every location whoever holds it, struck through at 0 once the Rebels win
+  it. The network total stays in the army list. `MINIMAL_TOWNS` still hides the rest.
 - **The client caps a march at the troops that may actually leave.** `EmpireTurn.projected`
   counts arrivals, and marching was staged against it, so the client offered marches the
   server refused on commit — a real game lost a turn to "fenn has 3 troops, tried to move 4"

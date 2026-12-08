@@ -171,6 +171,11 @@ $tile: #f6f1e6;
     &.net-s::after { border-bottom-width: 3px; }
     &.net-w::after { border-left-width: 3px; }
 
+    // A network over its ceiling is outlined in red: starving this turn, or
+    // going under notice. While the Empire stages a turn this follows the
+    // staging, so a march that repairs a line turns the outline back purple.
+    &.net-short::after { border-color: #c0392b; }
+
     // Loud on purpose. On the Empire's first turn exactly one town is a legal
     // target, and a subtle highlight among twelve reads as "nothing to do" —
     // the build step in particular was hard to read as a set of choices.
@@ -272,6 +277,25 @@ $tile: #f6f1e6;
 .iaw-town > *:not(.iaw-town-frame) {
     position: relative;
     z-index: 1;
+}
+
+// The location's own supply in the tile's top-left corner, where a printed tile
+// would carry it: small, plain, and there whoever holds the place. It sits over
+// the silhouette's roofline, outside the 28px of padding the contents start
+// below, so it costs the body nothing. Qualified by .iaw-town to outrank the
+// rule that makes every child of a tile position: relative.
+.iaw-town > .iaw-town-supply {
+    position: absolute;
+    top: 3px;
+    left: 5px;
+    z-index: 3;
+    font: bold 11px/1 sans-serif;
+    color: $ink;
+
+    &.denied {
+        color: #999;
+        text-decoration: line-through;
+    }
 }
 
 .iaw-town-name {
@@ -1569,6 +1593,11 @@ $tile: #f6f1e6;
     --art-stroke: #{color.adjust($ui, $lightness: -15%)};
     outline: 6px solid color.adjust($ui, $lightness: -15%);
     outline-offset: -6px;
+}
+
+// A pawn that can be marched is picked up by dragging it.
+.iaw-troops[draggable="true"] {
+    cursor: grab;
 }
 
 .iaw-card.dragging {

@@ -353,7 +353,7 @@ export class Game {
         }
 
         element.innerHTML = armies.map(army => `
-            <div class="iaw-army${army.supplyUsed > army.supplyAvailable || army.starving > 0 ? ' over' : ''}"
+            <div class="iaw-army${army.supplyUsed > army.supplyAvailable || army.starving > 0 || army.goingShort > 0 ? ' over' : ''}"
                  data-army="${army.name}"
                  title="${_('Hover to find this army on the map')}">
                 <div class="iaw-army-pawn">${this.board.pawnSvg()}</div>
@@ -363,9 +363,7 @@ export class Game {
                               title="${_('Supply used, of supply available')}"
                             >(${army.supplyUsed}/${army.supplyAvailable})</span></div>
                     <div class="iaw-army-supply">${this.supplySentence(army)}</div>
-                    ${army.starving > 0 ? `<div class="iaw-army-starving">${
-                        _('${n} will starve at the end of the Empire\'s next turn unless its supply is restored. The Empire chooses which.')
-                            .replace('${n}', String(army.starving))}</div>` : ''}
+                    ${this.armyWarningHtml(army)}
                 </div>
             </div>
         `).join('');
@@ -380,6 +378,31 @@ export class Game {
         if (hovered) {
             element.querySelector(`[data-army="${hovered.name}"]`)?.classList.add('hovered');
         }
+    }
+
+    /**
+     * What an army's supply means for it, in words.
+     *
+     * While the Empire stages a turn the list follows the staging, so the
+     * sentence is about the end of *this* turn: an army already under notice
+     * that is still short loses troops now, and one that has only just gone
+     * short is put under notice. Otherwise it is the server's forecast, which
+     * falls due at the end of the Empire's next turn.
+     */
+    private armyWarningHtml(army: ArmyView): string {
+        const staging = this.board.isProjecting();
+        if (army.starving > 0) {
+            const text = staging
+                ? _('${n} will starve at the end of this turn unless its supply is restored. You choose which.')
+                : _('${n} will starve at the end of the Empire\'s next turn unless its supply is restored. The Empire chooses which.');
+            return `<div class="iaw-army-starving">${text.replace('${n}', String(army.starving))}</div>`;
+        }
+        if (army.goingShort > 0) {
+            return `<div class="iaw-army-starving">${
+                _('${n} over its supply: it goes under notice at the end of this turn, and starves at the end of your next unless its supply is restored.')
+                    .replace('${n}', String(army.goingShort))}</div>`;
+        }
+        return '';
     }
 
     /**

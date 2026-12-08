@@ -60,6 +60,9 @@ const ARROW_HALF = 22;
  */
 const MINIMAL_TOWNS = true;
 
+/** The drag data type a troop travels in, distinct from a card's text/plain. */
+const TROOP_DRAG_TYPE = 'application/x-iaw-troop';
+
 export class BoardView {
     private towns: Record<string, TownView>;
 
@@ -69,6 +72,22 @@ export class BoardView {
     private stackHandler: (townId: string, faceUp: boolean) => void = () => {};
     private troopHandler: (townId: string) => void = () => {};
     private dropHandler: ((townId: string, cardId: number) => void) | null = null;
+    private troopDropHandler: ((from: string, to: string) => void) | null = null;
+
+    /**
+     * The troops each town will hold once the turn being staged is applied, or
+     * null when nothing is being staged. While it is set, everything about
+     * supply — the networks on the tiles, the army list, who is starving — is
+     * drawn from the board as it *will* stand, so a march that repairs a line
+     * or cuts one shows at once rather than after the turn is sent.
+     */
+    private projection: ((townId: string) => number) | null = null;
+
+    /** Whether a garrison's pawn can be picked up and dragged to a neighbour. */
+    private troopsDraggable = false;
+    private troopDragSource: string | null = null;
+    private troopDragStartHandler: (from: string) => void = () => {};
+    private troopDragEndHandler: () => void = () => {};
 
     /** Called after any redraw, so the panels beside the board can follow. */
     private changeHandler: () => void = () => {};
@@ -161,8 +180,10 @@ export class BoardView {
                 // Most specific target wins. Opening a card you did not want
                 // costs a dismissal; taking an action you did not want can cost
                 // the whole turn, so the cheap mistake is the one to prefer.
+                // While troops can be marched, the pawn is the thing you pick
+                // up, so a click on it is a click on its town.
                 const troops = target?.closest('.iaw-troops.clickable') as HTMLElement | null;
-                if (troops) {
+                if (troops && !this.troopsDraggable) {
                     event.stopPropagation();
                     this.troopHandler(troops.dataset.troop!);
                     return;
@@ -174,7 +195,31 @@ export class BoardView {
             // Cards can be dragged onto a town as well as clicked into one.
             // Dragging is what people expect of a hand; clicking is what works
             // on a touchscreen, so both are supported.
+            // A troop is dragged by its pawn, one at a time, the way it is
+            // moved on a table. The source rides in its own data type so a
+            // card dragged from the hand is never mistaken for one.
+            element.addEventListener('dragstart', event => {
+                const pawn = (event.target as HTMLElement)?.closest('.iaw-troops') as HTMLElement | null;
+                if (!pawn || !this.troopsDraggable) {
+                    return;
+                }
+                (event as DragEvent).dataTransfer?.setData(TROOP_DRAG_TYPE, pawn.dataset.troop!);
+                this.troopDragSource = pawn.dataset.troop!;
+                this.troopDragStartHandler(pawn.dataset.troop!);
+            });
+            element.addEventListener('dragend', () => {
+                this.troopDragSource = null;
+                this.troopDragEndHandler();
+            });
+
             element.addEventListener('dragover', event => {
+                if (this.troopDragSource !== null) {
+                    if (this.troopDropHandler && element.classList.contains('selectable')) {
+                        event.preventDefault();
+                        element.classList.add('drag-over');
+                    }
+                    return;
+                }
                 if (this.dropHandler && element.classList.contains('selectable')) {
                     event.preventDefault();
                     element.classList.add('drag-over');
@@ -183,6 +228,17 @@ export class BoardView {
             element.addEventListener('dragleave', () => element.classList.remove('drag-over'));
             element.addEventListener('drop', event => {
                 element.classList.remove('drag-over');
+                const from = (event as DragEvent).dataTransfer?.getData(TROOP_DRAG_TYPE);
+                if (from) {
+                    event.preventDefault();
+                    // The drop redraws the source tile, so its dragend fires on
+                    // a node no longer in the page and never reaches us.
+                    this.troopDragSource = null;
+                    if (this.troopDropHandler && element.classList.contains('selectable')) {
+                        this.troopDropHandler(from, town.id);
+                    }
+                    return;
+                }
                 if (!this.dropHandler || !element.classList.contains('selectable')) {
                     return;
                 }
@@ -223,6 +279,7 @@ export class BoardView {
             <div id="${this.townElementId(town.id)}" class="iaw-town"
                  style="left:${this.tileLeft(town.x)}px;top:${this.tileTop(town.y)}px">
                 <div class="iaw-town-frame">${this.frameSvg(town)}</div>
+                <div class="iaw-town-supply"></div>
                 <div class="iaw-town-name"></div>
                 <div class="iaw-town-result"></div>
                 <div class="iaw-town-body">
@@ -351,7 +408,7 @@ export class BoardView {
      * linked if the map links them. Computing it here keeps it correct after any
      * notification without anything having to be kept in step.
      */
-    networks(troopsIn: (townId: string) => number = id => this.towns[id].troops): string[][] {
+    networks(troopsIn: (townId: string) => number = id => this.troopsNow(id)): string[][] {
         const occupied = new Set(
             Object.keys(this.towns).filter(id => troopsIn(id) > 0),
         );
@@ -404,7 +461,56 @@ export class BoardView {
      */
     armyStarving(townId: string): number {
         const network = this.networks().find(n => n.includes(townId));
-        return network ? network.reduce((total, id) => total + (this.towns[id].starving ?? 0), 0) : 0;
+        return network ? this.supplyState(network).starving : 0;
+    }
+
+    /** Troops in a town now: as staged, while a turn is being staged. */
+    troopsNow(townId: string): number {
+        return this.projection ? this.projection(townId) : this.towns[townId].troops;
+    }
+
+    isProjecting(): boolean {
+        return this.projection !== null;
+    }
+
+    /**
+     * Show supply against the board as a turn being staged will leave it, or
+     * pass null to go back to the board as it stands.
+     */
+    setProjection(troopsIn: ((townId: string) => number) | null): void {
+        this.projection = troopsIn;
+        this.updateAll();
+    }
+
+    /**
+     * What a network's supply means for it: how far over its ceiling it is,
+     * how many troops will starve, and whether it is only now going short.
+     *
+     * Without a projection this is the server's forecast, the marks it left on
+     * the towns at the end of the Empire's last turn. With one it is worked out
+     * here the way the engine will work it out when the turn is sent
+     * (`required_losses` and `_attrition` in sim/engine.py): a network carrying
+     * a mark in any of its towns that is still over its ceiling loses the
+     * excess at the end of this turn; one that is over without a mark is put
+     * under notice instead; one that is under its ceiling is clear, mark or no
+     * mark, because the mark is a forecast rather than a reservation.
+     */
+    supplyState(network: string[]): { over: number; starving: number; goingShort: number } {
+        const supply = network.reduce((total, id) => total + this.supplyOf(id), 0);
+        const ceiling = Math.floor(supply / this.scenario.supplyPerTroop);
+        const over = network.reduce((total, id) => total + this.troopsNow(id), 0) - ceiling;
+
+        if (!this.projection) {
+            const marked = network.reduce((total, id) => total + (this.towns[id].starving ?? 0), 0);
+            return { over, starving: marked, goingShort: 0 };
+        }
+
+        const warned = network.some(id => this.towns[id].starving > 0);
+        return {
+            over,
+            starving: warned && over > 0 ? over : 0,
+            goingShort: !warned && over > 0 ? over : 0,
+        };
     }
 
     /** @param losses town id => troops chosen to starve there this turn */
@@ -434,7 +540,7 @@ export class BoardView {
      */
     networkOf(
         townId: string,
-        troopsIn: (id: string) => number = id => this.towns[id].troops,
+        troopsIn: (id: string) => number = id => this.troopsNow(id),
     ): { towns: string[]; ceiling: number; troops: number } | null {
         const network = this.networks(troopsIn).find(n => n.includes(townId));
         if (!network) {
@@ -457,7 +563,7 @@ export class BoardView {
      * the end of the next one, so the two say very different things to a player.
      */
     overSupplied(
-        troopsIn: (id: string) => number = id => this.towns[id].troops,
+        troopsIn: (id: string) => number = id => this.troopsNow(id),
     ): { towns: string[]; over: number; warned: boolean }[] {
         return this.networks(troopsIn)
             .map(network => {
@@ -504,13 +610,19 @@ export class BoardView {
      * closing across the gap.
      */
     private updateNetworks(): void {
+        // A network over its ceiling is outlined in red rather than purple,
+        // whether it is starving this turn or only going short: either way the
+        // outline is where a player looks to see which army is in trouble.
+        const shortTowns = new Set(this.overSupplied().flatMap(network => network.towns));
+
         Object.values(this.scenario.towns).forEach(town => {
             const element = document.getElementById(this.townElementId(town.id));
             if (!element) {
                 return;
             }
-            const occupied = this.towns[town.id]?.troops > 0;
+            const occupied = this.towns[town.id] !== undefined && this.troopsNow(town.id) > 0;
             element.classList.toggle('in-network', occupied);
+            element.classList.toggle('net-short', occupied && shortTowns.has(town.id));
 
             // An edge is outer when the tile across it is not in the network:
             // empty table, the board's edge, or a tile with no troops.
@@ -521,7 +633,8 @@ export class BoardView {
                 const across = this.townAt(town.x + dx, town.y + dy);
                 const joined = across !== null
                     && town.neighbors.includes(across)
-                    && this.towns[across]?.troops > 0;
+                    && this.towns[across] !== undefined
+                    && this.troopsNow(across) > 0;
                 element.classList.toggle(name, occupied && !joined);
             });
         });
@@ -560,6 +673,16 @@ export class BoardView {
         // The pop-up says it once, and in a turn-based game you often arrive
         // after it played — the same argument that made the opponent's last turn
         // persistent instead of animated.
+        // The location's own supply, small in the corner, as it would be
+        // printed on a tile: a property of the place, shown whether or not
+        // anybody holds it. Nothing once the rebels have won it.
+        const supply = element.querySelector('.iaw-town-supply') as HTMLElement;
+        supply.textContent = String(this.supplyOf(townId));
+        supply.classList.toggle('denied', denied);
+        supply.title = denied
+            ? _('Taken by the Rebels: supplies the Empire nothing')
+            : _('Supply this location gives the Empire');
+
         const result = element.querySelector('.iaw-town-result') as HTMLElement;
         result.innerHTML = this.resultHtml(townId, town);
 
@@ -632,8 +755,9 @@ export class BoardView {
             ? `<span class="iaw-troops-doomed" title="${_('Chosen to starve this turn')}">&minus;${losing}</span>`
             : '';
 
+        const draggable = this.troopsDraggable && this.troopsNow(townId) > 0;
         return `<div class="iaw-troops clickable${compact}${underNotice ? ' starving' : ''}"
-                 data-troop="${townId}"
+                 data-troop="${townId}"${draggable ? ' draggable="true"' : ''}
                  >${pawn}<span class="iaw-garrison-row">${this.garrisonHtml(town.troops)}<span
                  class="iaw-troop-marks">${change}${raising}${doomed}</span></span></div>`;
     }
@@ -789,15 +913,16 @@ export class BoardView {
      */
     armies(): ArmyView[] {
         return this.networks().map(towns => {
-            const most = Math.max(...towns.map(id => this.towns[id].troops));
-            const tied = towns.filter(id => this.towns[id].troops === most).sort();
+            const most = Math.max(...towns.map(id => this.troopsNow(id)));
+            const tied = towns.filter(id => this.troopsNow(id) === most).sort();
             const seed = [...towns].sort().join('|');
             let hash = 0;
             for (let i = 0; i < seed.length; i++) {
                 hash = (hash * 31 + seed.charCodeAt(i)) | 0;
             }
 
-            const troops = towns.reduce((total, id) => total + this.towns[id].troops, 0);
+            const troops = towns.reduce((total, id) => total + this.troopsNow(id), 0);
+            const state = this.supplyState(towns);
             const supply = towns.reduce((total, id) => total + this.supplyOf(id), 0);
 
             return {
@@ -807,7 +932,8 @@ export class BoardView {
                 supplyUsed: troops * this.scenario.supplyPerTroop,
                 supplyAvailable: supply,
                 supplyTowns: towns.filter(id => this.supplyOf(id) > 0).length,
-                starving: towns.reduce((total, id) => total + (this.towns[id].starving ?? 0), 0),
+                starving: state.starving,
+                goingShort: state.goingShort,
             };
         });
     }
@@ -828,6 +954,25 @@ export class BoardView {
             document.getElementById(this.townElementId(townId))
                 ?.classList.toggle('army-hover', inArmy.has(townId));
         });
+    }
+
+    /**
+     * Let garrisons be dragged to a neighbouring town. `onStart` is told which
+     * town a drag began in, so the caller can mark where it may land; `onDrop`
+     * gets the source and the town it was dropped on. Pass null to stop.
+     */
+    onTroopDrag(
+        handlers: {
+            onStart: (from: string) => void;
+            onEnd: () => void;
+            onDrop: (from: string, to: string) => void;
+        } | null,
+    ): void {
+        this.troopsDraggable = handlers !== null;
+        this.troopDragStartHandler = handlers?.onStart ?? (() => {});
+        this.troopDragEndHandler = handlers?.onEnd ?? (() => {});
+        this.troopDropHandler = handlers?.onDrop ?? null;
+        this.updateAll();
     }
 
     /** Accept cards dragged from the hand. Pass null to stop accepting them. */
