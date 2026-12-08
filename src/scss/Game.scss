@@ -536,8 +536,8 @@ $tile: #f6f1e6;
     pointer-events: none;
     z-index: 2;
 
-    // Only what is being placed right now pulses. Last turn's cards are
-    // history and should sit still.
+    // What is being placed right now pulses gently. Last turn's cards pulse
+    // hard, but only until the player does something — see .attention below.
     &:not(.ghost) .iaw-chip {
         animation: iaw-chip-pulse 1.5s ease-in-out infinite;
     }
@@ -550,6 +550,38 @@ $tile: #f6f1e6;
 
 @keyframes iaw-chip-pulse {
     50% { transform: translateY(-2px) scale(1.1); }
+}
+
+// A troop the opponent built last turn: the Empire's pawn at a chip's size,
+// faded with the cards it sits among.
+.iaw-chip.iaw-chip-pawn {
+    border: 0;
+    background: none;
+    box-shadow: none;
+    padding: 0;
+
+    svg {
+        width: 14px;
+        height: 19px;
+    }
+}
+
+// The opponent's last turn, pulsing to twice its size and back until the
+// player clicks or types anything (Game.callAttention). Each mark scales about
+// its own centre, so an arrow grows along the edge it crosses rather than
+// drifting off it.
+#iaw-board.attention {
+    .iaw-town-overlay.ghost > *,
+    #iaw-ghost-arrows .iaw-move-arrow,
+    #iaw-ghost-arrows .iaw-move-count {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: iaw-attention 1.2s ease-in-out infinite;
+    }
+}
+
+@keyframes iaw-attention {
+    50% { transform: scale(2); }
 }
 
 // The overlay layer ignores the mouse, but each chip takes it back so it can
@@ -853,19 +885,22 @@ $tile: #f6f1e6;
     color: #555;
 }
 
-// Last turn's marches, in grey, so they read as history rather than a plan.
-// Solid rather than faded: on a tinted tile a half-transparent grey arrow
+// Last turn's marches: the Empire's purple, but pale, so they say whose troops
+// moved and still read as history rather than a plan. A pale solid colour
+// rather than transparency: on a tinted tile a half-transparent arrow
 // disappears into the ground.
+$ghost-arrow: color.mix($empire, #fff, 50%);
+
 #iaw-ghost-arrows {
     .iaw-move-arrow {
-        stroke: #8a8a8a;
+        stroke: $ghost-arrow;
         stroke-width: 6;
     }
 
     .iaw-move-count {
         circle {
             fill: #fff;
-            stroke: #8a8a8a;
+            stroke: $ghost-arrow;
             stroke-width: 2;
         }
 
@@ -879,7 +914,7 @@ $tile: #f6f1e6;
 }
 
 #iaw-arrowhead-ghost path {
-    fill: #8a8a8a;
+    fill: $ghost-arrow;
 }
 
 // The most recent thing you did, which is a different signal from everything

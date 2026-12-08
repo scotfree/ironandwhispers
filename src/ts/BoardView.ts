@@ -119,6 +119,8 @@ export class BoardView {
     /** Cards drawn above a town: staged this turn, or placed on the last one. */
     private overlay: Record<string, OverlayCard[]> = {};
     private overlayGhost = false;
+    /** Town id => troops the opponent built there on their last turn. */
+    private ghostBuilt: Record<string, number> = {};
 
     /**
      * The town resolved most recently. Only it keeps its result line: the
@@ -1048,9 +1050,14 @@ export class BoardView {
             return;
         }
 
-        layer.innerHTML = Object.entries(this.overlay)
-            .filter(([, cards]) => cards.length > 0)
-            .map(([townId, cards]) => {
+        const townIds = new Set([
+            ...Object.keys(this.overlay).filter(id => this.overlay[id].length > 0),
+            ...Object.keys(this.ghostBuilt).filter(id => this.ghostBuilt[id] > 0),
+        ]);
+
+        layer.innerHTML = [...townIds]
+            .map(townId => {
+                const cards = this.overlay[townId] ?? [];
                 const town = this.scenario.towns[townId];
                 // On the strip of tile under the silhouette, straddling the
                 // building's foot: on the boundary it reads as being *added*
@@ -1068,8 +1075,33 @@ export class BoardView {
                         >${cards.map(card => card.presence === null
                             ? `<span class="iaw-chip face-down" title="${hint}"></span>`
                             : presenceHtml(`+${card.presence}`, 'iaw-chip', hint)
-                        ).join('')}</div>`;
+                        ).join('')}${this.ghostPawnsHtml(townId)}</div>`;
             }).join('');
+    }
+
+    /**
+     * The troops the opponent built on their last turn, as small faded pawns
+     * where their cards would land — one per troop, on the same layer and in
+     * the same place, since both say "this is new here".
+     */
+    setGhostBuilt(built: Record<string, number>): void {
+        this.ghostBuilt = built;
+        this.drawOverlay();
+    }
+
+    private ghostPawnsHtml(townId: string): string {
+        const count = this.ghostBuilt[townId] ?? 0;
+        return Array.from({ length: count }, () =>
+            `<span class="iaw-chip iaw-chip-pawn" title="${_('Built here on the last turn')}">${this.pawnSvg()}</span>`,
+        ).join('');
+    }
+
+    /**
+     * Call attention to what the opponent just did: their arrows, cards and
+     * built troops pulse until the player does anything at all.
+     */
+    setAttention(on: boolean): void {
+        document.getElementById('iaw-board')?.classList.toggle('attention', on);
     }
 
     /**

@@ -140,6 +140,8 @@ class BoardView {
         /** Cards drawn above a town: staged this turn, or placed on the last one. */
         this.overlay = {};
         this.overlayGhost = false;
+        /** Town id => troops the opponent built there on their last turn. */
+        this.ghostBuilt = {};
         /**
          * The town resolved most recently. Only it keeps its result line: the
          * numbers are there for whoever missed the announcement, and once another
@@ -949,9 +951,13 @@ class BoardView {
         if (!layer) {
             return;
         }
-        layer.innerHTML = Object.entries(this.overlay)
-            .filter(([, cards]) => cards.length > 0)
-            .map(([townId, cards]) => {
+        const townIds = new Set([
+            ...Object.keys(this.overlay).filter(id => this.overlay[id].length > 0),
+            ...Object.keys(this.ghostBuilt).filter(id => this.ghostBuilt[id] > 0),
+        ]);
+        layer.innerHTML = [...townIds]
+            .map(townId => {
+            const cards = this.overlay[townId] ?? [];
             const town = this.scenario.towns[townId];
             // On the strip of tile under the silhouette, straddling the
             // building's foot: on the boundary it reads as being *added*
@@ -966,8 +972,28 @@ class BoardView {
                              style="left:${this.tileLeft(town.x) + TILE / 2}px;top:${this.tileTop(town.y) + FRAME_HEIGHT + 6}px"
                         >${cards.map(card => card.presence === null
                 ? `<span class="iaw-chip face-down" title="${hint}"></span>`
-                : presenceHtml(`+${card.presence}`, 'iaw-chip', hint)).join('')}</div>`;
+                : presenceHtml(`+${card.presence}`, 'iaw-chip', hint)).join('')}${this.ghostPawnsHtml(townId)}</div>`;
         }).join('');
+    }
+    /**
+     * The troops the opponent built on their last turn, as small faded pawns
+     * where their cards would land — one per troop, on the same layer and in
+     * the same place, since both say "this is new here".
+     */
+    setGhostBuilt(built) {
+        this.ghostBuilt = built;
+        this.drawOverlay();
+    }
+    ghostPawnsHtml(townId) {
+        const count = this.ghostBuilt[townId] ?? 0;
+        return Array.from({ length: count }, () => `<span class="iaw-chip iaw-chip-pawn" title="${_('Built here on the last turn')}">${this.pawnSvg()}</span>`).join('');
+    }
+    /**
+     * Call attention to what the opponent just did: their arrows, cards and
+     * built troops pulse until the player does anything at all.
+     */
+    setAttention(on) {
+        document.getElementById('iaw-board')?.classList.toggle('attention', on);
     }
     /**
      * Last turn's marches, drawn faded across the edges they crossed.
@@ -3060,6 +3086,27 @@ class Game {
     recordLastTurn(actingSide, turn) {
         this.lastTurn = actingSide === this.side ? null : turn;
         this.renderLastTurn();
+        if (this.lastTurn) {
+            this.callAttention();
+        }
+    }
+    /**
+     * Pulse the opponent's last turn on the board until the player does
+     * anything — a click or a key anywhere (2026-12-08). The marks stay on the
+     * board after that; only the movement stops, so it draws the eye when the
+     * turn arrives and is out of the way once you start on yours. Earlier the
+     * marks sat still on the principle that history should; in practice they
+     * were missed.
+     */
+    callAttention() {
+        this.board.setAttention(true);
+        const stop = () => {
+            this.board.setAttention(false);
+            document.removeEventListener('pointerdown', stop, true);
+            document.removeEventListener('keydown', stop, true);
+        };
+        document.addEventListener('pointerdown', stop, true);
+        document.addEventListener('keydown', stop, true);
     }
     /**
      * Draw what the opponent just did: ghost arrows across the edges they marched over,
@@ -3071,6 +3118,7 @@ class Game {
         const turn = this.lastTurn;
         this.board.setGhostArrows(turn?.moves ?? []);
         this.board.setOverlay(turn?.placed ?? {}, true);
+        this.board.setGhostBuilt(turn?.produced ?? {});
         if (!element) {
             return;
         }

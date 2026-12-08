@@ -391,8 +391,12 @@ Done:
   `#iaw-overlays` rather than inside the town box: `.iaw-town` is a fixed 120x104 with
   `overflow: hidden`, so anything drawn in the box is clipped. Half in and half out reads as
   *arriving* rather than as part of the town, and clears the bottom row, which carries the
-  face-up stack and the supply contribution. Only live staging pulses; last turn's cards are
-  history and sit still on the same layer, greyed. Each chip carries a tooltip saying which
+  face-up stack and the supply contribution. Live staging pulses gently. **The opponent's last turn pulses
+  hard — to twice its size and back — until the player clicks or presses a key anywhere**
+  (2026-12-08, `Game.callAttention`): its cards, its arrows (pale Empire purple again, grey
+  since the tile redesign) and a small faded pawn per troop it built, in the cards' place.
+  It used to sit still on the principle that history should, and was missed; the marks
+  stay once the pulsing stops. Each chip carries a tooltip saying which
   of the two it is, which needed `pointer-events: auto` on the chips — the layer itself
   ignores the mouse. That costs a small dead spot on the town's bottom edge.
 - **The zoomed card floats over the side column rather than sitting in it.** As a frame it

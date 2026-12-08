@@ -751,6 +751,28 @@ export class Game {
     private recordLastTurn(actingSide: Side, turn: LastTurn): void {
         this.lastTurn = actingSide === this.side ? null : turn;
         this.renderLastTurn();
+        if (this.lastTurn) {
+            this.callAttention();
+        }
+    }
+
+    /**
+     * Pulse the opponent's last turn on the board until the player does
+     * anything — a click or a key anywhere (2026-12-08). The marks stay on the
+     * board after that; only the movement stops, so it draws the eye when the
+     * turn arrives and is out of the way once you start on yours. Earlier the
+     * marks sat still on the principle that history should; in practice they
+     * were missed.
+     */
+    private callAttention(): void {
+        this.board.setAttention(true);
+        const stop = () => {
+            this.board.setAttention(false);
+            document.removeEventListener('pointerdown', stop, true);
+            document.removeEventListener('keydown', stop, true);
+        };
+        document.addEventListener('pointerdown', stop, true);
+        document.addEventListener('keydown', stop, true);
     }
 
     /**
@@ -764,6 +786,7 @@ export class Game {
 
         this.board.setGhostArrows(turn?.moves ?? []);
         this.board.setOverlay(turn?.placed ?? {}, true);
+        this.board.setGhostBuilt(turn?.produced ?? {});
 
         if (!element) {
             return;

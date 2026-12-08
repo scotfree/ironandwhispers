@@ -406,6 +406,30 @@
     transform: translateY(-2px) scale(1.1);
   }
 }
+.iaw-chip.iaw-chip-pawn {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.iaw-chip.iaw-chip-pawn svg {
+  width: 14px;
+  height: 19px;
+}
+
+#iaw-board.attention .iaw-town-overlay.ghost > *,
+#iaw-board.attention #iaw-ghost-arrows .iaw-move-arrow,
+#iaw-board.attention #iaw-ghost-arrows .iaw-move-count {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iaw-attention 1.2s ease-in-out infinite;
+}
+
+@keyframes iaw-attention {
+  50% {
+    transform: scale(2);
+  }
+}
 .iaw-chip {
   pointer-events: auto;
   display: inline-flex;
@@ -655,12 +679,12 @@
 }
 
 #iaw-ghost-arrows .iaw-move-arrow {
-  stroke: #8a8a8a;
+  stroke: rgb(70.9803921569%, 62.3529411765%, 81.3725490196%);
   stroke-width: 6;
 }
 #iaw-ghost-arrows .iaw-move-count circle {
   fill: #fff;
-  stroke: #8a8a8a;
+  stroke: rgb(70.9803921569%, 62.3529411765%, 81.3725490196%);
   stroke-width: 2;
 }
 #iaw-ghost-arrows .iaw-move-count text {
@@ -671,7 +695,7 @@
 }
 
 #iaw-arrowhead-ghost path {
-  fill: #8a8a8a;
+  fill: rgb(70.9803921569%, 62.3529411765%, 81.3725490196%);
 }
 
 .iaw-flash {
