@@ -269,10 +269,49 @@ def test_insurgency_cannot_resolve_a_town_with_no_cards():
     st = state()
     st.hand = [Card(1, "influence0", 0)]
     st.towns["b"].troops = 2
-    with pytest.raises(IllegalMove, match="no cards there"):
+    with pytest.raises(IllegalMove, match="no card presence there"):
         apply_insurgency_turn(
             st, InsurgencyTurn(placements={"a": [0]}, resolve="b")
         )
+
+
+def test_insurgency_cannot_resolve_a_pile_of_nothing_but_decoys():
+    """2026-12-05: a claim needs presence, not just cards. Against an empty
+    garrison a decoy pile ties 0-0, and the Empire would take the town on a
+    tie the rebels started."""
+    st = state()
+    st.hand = [Card(1, "influence0", 0)]
+    seed_pile(st, "b", dummies=2)
+    with pytest.raises(IllegalMove, match="no card presence there"):
+        apply_insurgency_turn(st, InsurgencyTurn(placements={"a": [0]}, resolve="b"))
+
+
+def test_one_real_card_under_the_decoys_makes_the_claim_legal():
+    st = state()
+    st.hand = [Card(1, "influence0", 0)]
+    seed_pile(st, "b", presence=1, dummies=2)
+    apply_insurgency_turn(st, InsurgencyTurn(placements={"a": [0]}, resolve="b"))
+    assert st.towns["b"].winner is Side.INSURGENCY
+
+
+def test_the_old_rule_survives_only_for_replays():
+    """sim/replay.py turns the requirement off for games logged before it."""
+    st = state(claim_needs_presence=False)
+    st.hand = [Card(1, "influence0", 0)]
+    seed_pile(st, "b", dummies=2)
+    apply_insurgency_turn(st, InsurgencyTurn(placements={"a": [0]}, resolve="b"))
+    assert st.towns["b"].winner is Side.EMPIRE
+
+
+def test_the_end_of_game_sweep_leaves_a_decoy_pile_with_no_garrison_open():
+    """Mirror of the declare rule: what could not be claimed is not claimed
+    for anybody at the end either."""
+    st = state()
+    seed_pile(st, "b", dummies=2)
+    assert town_is_uncontested(st.towns["b"])
+    st.towns["c"].troops = 1
+    seed_pile(st, "c", dummies=1)
+    assert not town_is_uncontested(st.towns["c"]), "troops are presence"
 
 
 def test_a_town_cannot_be_resolved_on_the_turn_it_was_seeded():
@@ -285,7 +324,7 @@ def test_a_town_cannot_be_resolved_on_the_turn_it_was_seeded():
     st = state()
     st.hand = [Card(1, "influence1", 1)]
 
-    with pytest.raises(IllegalMove, match="no cards there"):
+    with pytest.raises(IllegalMove, match="no card presence there"):
         apply_insurgency_turn(st, InsurgencyTurn(placements={"b": [0]}, resolve="b"))
 
 

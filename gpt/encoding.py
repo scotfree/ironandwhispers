@@ -32,7 +32,7 @@ forward passes per turn for one town's worth of change.
 
 from __future__ import annotations
 
-from sim.engine import GameState, Side
+from sim.engine import GameState, Side, legal_resolutions
 
 PRESENCE_BINS = 4   # 0, 1, 2, 3+
 TROOP_BINS = 4      # 0, 1, 2, 3+
@@ -100,9 +100,11 @@ class Vocabulary:
     # -- what is legal, as token ids ---------------------------------------
 
     def legal_resolutions(self, state: GameState) -> list[int]:
-        """Skip is always legal; a town needs a card of ours in it (Decision 5)."""
+        """Skip is always legal; the rest is whatever the engine allows (Decision 5,
+        and since 2026-12-05 card presence above 0, not just cards). Asking the
+        engine rather than restating the rule is what keeps the two from drifting."""
         legal = [self.skip]
-        legal += [self.action_id(t.id) for t in state.unresolved if t.card_count > 0]
+        legal += [self.action_id(t) for t in legal_resolutions(state, Side.INSURGENCY)]
         return legal
 
     def legal_placements(self, state: GameState, resolved_now: str | None) -> list[int]:

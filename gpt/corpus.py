@@ -1,4 +1,4 @@
-"""MistBot's games, written down as token sequences the policy can be taught.
+"""A teacher's games, written down as token sequences the policy can be taught.
 
 A document is one Insurgency turn: the board prompt, then the four decisions
 that turn takes — resolve, then a town for each card in hand order. Each step
@@ -6,6 +6,11 @@ records the legal set as well as the target, because the policy samples from a
 softmax over legal actions only and the teacher has to be scored against the
 same distribution. Train on a different support and the cloned weights are the
 weights of a policy nobody ever played.
+
+The teacher was MistBot against GlobEmpire and HeuristicEmpire; it is now
+whichever rebel bot and Empire bots are named, by their keys in `sim.bots`. A
+corpus is cached under `runs/corpus/`, keyed by everything that shapes it, so a
+second run with the same settings does not replay the games.
 """
 
 from __future__ import annotations
@@ -14,12 +19,12 @@ import json
 import random
 from pathlib import Path
 
-from sim.bots import GlobEmpire, HeuristicEmpire, MistBot
+from sim.bots import EMPIRE_BOTS, INSURGENCY_BOTS
 from sim.engine import Side, apply_empire_turn, apply_insurgency_turn, new_game, prepare_turn
 
 from .encoding import vocabulary
 
-EMPIRE_BOTS = {"glob": GlobEmpire, "heuristic": HeuristicEmpire}
+CACHE = Path(__file__).resolve().parent / "runs" / "corpus"
 
 
 def turn_document(vocab, state, hand_size, turn) -> dict:
@@ -47,22 +52,20 @@ def turn_document(vocab, state, hand_size, turn) -> dict:
     return {"prompt": prompt, "steps": steps}
 
 
-def collect(scenario, games: int = 500, seed: int = 0,
-            empire_bots: tuple[str, ...] = ("glob", "heuristic")) -> list[dict]:
-    """Play MistBot against each Empire bot in turn and record its turns.
+def collect(scenario, games: int = 500, seed: int = 0, teacher: str = "mist2",
+            opponents: tuple[str, ...] = ("monoloc", "monolith")) -> list[dict]:
+    """Play the teacher against each Empire bot in turn and record its turns.
 
-    Both opponents on purpose: a policy cloned from games against one of them
-    has only ever seen the positions that one produces, and `GlobEmpire` in
-    particular plays a very narrow game.
+    More than one opponent on purpose: a policy cloned from games against one of
+    them has only ever seen the positions that one produces.
     """
     vocab = vocabulary(scenario)
     documents = []
 
     for index in range(games):
         rng = random.Random(seed * 100003 + index)
-        name = empire_bots[index % len(empire_bots)]
-        empire = EMPIRE_BOTS[name](rng)
-        rebels = MistBot(rng)
+        empire = EMPIRE_BOTS[opponents[index % len(opponents)]](rng)
+        rebels = INSURGENCY_BOTS[teacher](rng)
 
         state = new_game(scenario, rng)
         for _ in range(2000):
@@ -76,6 +79,18 @@ def collect(scenario, games: int = 500, seed: int = 0,
             else:
                 apply_empire_turn(state, empire.choose(state))
 
+    return documents
+
+
+def cached(scenario_key: str, scenario, games: int, seed: int, teacher: str,
+           opponents: tuple[str, ...]) -> list[dict]:
+    """`collect`, remembered on disk under a name made of its arguments."""
+    name = f"{scenario_key}-{teacher}-vs-{'+'.join(opponents)}-{games}g-s{seed}.jsonl"
+    path = CACHE / name
+    if path.exists():
+        return load(path)
+    documents = collect(scenario, games, seed, teacher, opponents)
+    save(documents, path)
     return documents
 
 

@@ -129,6 +129,14 @@ class Scenario:
     # rule as it was: place the whole hand, refill to `hand_size`.
     rebels_hold_cards: bool = False
 
+    # Whether the rebels need card presence above 0 to declare a resolution,
+    # rather than merely cards (2026-12-05). Simulator only, like the old
+    # consume_troops knob: the shipped game always requires it. False exists so
+    # sim/replay.py can replay games logged before the rule, one of which
+    # (table 984120) resolves a pile of decoys. The old rule is strictly looser,
+    # so a game logged under the new one replays the same either way.
+    claim_needs_presence: bool = True
+
     # Whether resolution spends the troops committed to it. True is the real
     # rule; False exists so the notebook can reproduce the experiment that
     # established why it has to be True. See Decision 3 in the design doc.
@@ -279,6 +287,7 @@ def load_scenario(scenario_id: str, **overrides) -> Scenario:
         empire_wins_ties=raw["empire_wins_ties"],
         location_value=raw.get("location_value", False),
         rebels_hold_cards=raw.get("rebels_hold_cards", False),
+        claim_needs_presence=raw.get("claim_needs_presence", True),
     )
 
     for key, value in overrides.items():

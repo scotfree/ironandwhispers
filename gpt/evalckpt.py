@@ -1,11 +1,10 @@
-"""Evaluate saved checkpoints against one Empire bot, properly.
+"""Evaluate saved checkpoints against each Empire bot, with more games than a run does.
 
-    sim/.venv/bin/python -m gpt.evalckpt runs/overnight/clone.json runs/overnight/best.json
+    sim/.venv/bin/python -m gpt.evalckpt gpt/runs/trial/best.json gpt/runs/trial/final.json
 
-The in-run evaluation is deliberately small and averaged over both Empire bots,
-which flatters a policy that has learned to farm the weak one. This is the
-honest measurement: one opponent at a time, more games, both sampled and
-greedy.
+Each checkpoint is measured on its own architecture and the scenario it was
+trained on (location value on, for anything this branch made). The teacher is
+measured on the same games, for the reference line.
 """
 
 from __future__ import annotations
@@ -15,45 +14,42 @@ import json
 import multiprocessing as mp
 from pathlib import Path
 
-from .evaluate import eval_task, summarise
+from .evaluate import evaluate
+from .experiment import show
+from .policy import load_checkpoint
 from .train import worker_init
-
-BOTS = ("GlobEmpire", "HeuristicEmpire")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints", nargs="+")
-    parser.add_argument("--games", type=int, default=200)
-    parser.add_argument("--workers", type=int, default=2)
-    parser.add_argument("--scenario", default="baseline")
+    parser.add_argument("--games", type=int, default=1000)
+    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--opponents", default="monoloc,monolith")
+    parser.add_argument("--teacher", default="mist2")
     args = parser.parse_args()
-
-    first = json.loads(Path(args.checkpoints[0]).read_text())
-    model = first["model"]
+    opponents = [o.strip() for o in args.opponents.split(",")]
 
     mp.set_start_method("spawn", force=True)
     rows = {}
-    with mp.Pool(args.workers, initializer=worker_init,
-                 initargs=(args.scenario, model, BOTS)) as pool:
-        for path in args.checkpoints:
-            weights = json.loads(Path(path).read_text())["weights"]
+    for path in args.checkpoints:
+        ck = load_checkpoint(path)
+        model = dict(ck["model"])
+        model.setdefault("n_layer", 1)
+        scenario = ck.get("scenario", "baseline")
+        # September's checkpoints predate location value and carry no overrides
+        overrides = ck.get("overrides", {"location_value": True})
+        with mp.Pool(args.workers, initializer=worker_init,
+                     initargs=(scenario, overrides, model, [])) as pool:
+            if args.teacher and args.teacher not in rows:
+                rows[args.teacher] = evaluate(pool, args.teacher, args.games, opponents, modes=(False,))
+                print(show(f"{args.teacher:24s}", rows[args.teacher]), flush=True)
             name = Path(path).parent.name + "/" + Path(path).stem
-            rows[name] = {}
-            for bot_index, bot in enumerate(BOTS):
-                for greedy in (True, False):
-                    chunks = [
-                        (weights, 4409 + c, args.games // args.workers, greedy, bot_index)
-                        for c in range(args.workers)
-                    ]
-                    margins = [m for result in pool.map(eval_task, chunks) for m in result]
-                    label = f"{'greedy' if greedy else 'sampled'}/{bot}"
-                    rows[name][label] = summarise(margins)
-                    print(f"{name:28s} {label:26s} "
-                          f"margin {rows[name][label]['margin']:+6.2f} "
-                          f"wins {rows[name][label]['wins']:.0%}", flush=True)
+            rows[name] = evaluate(pool, ck["weights"], args.games, opponents, seed=4409)
+            print(show(f"{name:24s}", rows[name]), flush=True)
 
-    Path("gpt/runs/checkpoints.json").write_text(json.dumps(rows, indent=1))
+    out = Path(__file__).resolve().parent / "runs" / "checkpoints.json"
+    out.write_text(json.dumps(rows, indent=1))
 
 
 if __name__ == "__main__":

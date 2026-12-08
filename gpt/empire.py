@@ -41,7 +41,7 @@ from sim.config import load_scenario
 from sim.engine import GameState, Side, play_game, winner
 
 from .optim import Adam
-from .policy import get_weights, params, set_weights, take_grads
+from .scalar import get_weights, params, set_weights, take_grads
 from .shim import K
 
 WORST_BINS = 5   # worst-case pile presence 0, 1, 2, 3, 4+

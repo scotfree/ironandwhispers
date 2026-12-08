@@ -1,4 +1,4 @@
-"""The two objectives, and the worker pool they share.
+"""The two objectives, computed in one batched pass, and the workers that play games.
 
 Cloning and policy gradient are the same computation with a different
 coefficient in front of each log-probability:
@@ -7,92 +7,118 @@ coefficient in front of each log-probability:
     reinforce: L = -(1/n) * sum_t A_t * log pi(a_t | s_t)   - beta * sum_t H_t
 
 so cross-entropy is policy gradient with the advantage clamped to 1 and the
-action fixed to the teacher's. That is not a cute observation — it is why the
-cloned weights can be handed straight to the policy-gradient run without
-touching anything else.
+action fixed to the teacher's. That is why cloned weights can be handed straight
+to the policy-gradient run without touching anything else.
 
 **The number these print is not a training curve.** A cross-entropy falls as a
 clone improves, but the policy-gradient surrogate's *value* is meaningless: it
 is an advantage-weighted log-probability whose gradient happens to be the one
 we want. Watch the margin against the Empire bots instead.
 
-Workers exist because episodes are independent and the weights are 1,520
-floats: each process plays or replays its share, sends back a flat gradient
-vector, and the main process sums them and takes one Adam step. Every worker
-holds one episode graph at a time — a few tens of MB — because the whole
-episode's graph has to stay alive until the game ends and the reward is known.
+**Who does what.** Games are the expensive part now — the engine and the Empire
+bots are plain Python — so workers only *play*: each takes the weights, plays its
+share of games with no graph, and sends back the documents it wrote and the
+rewards. The main process stacks every decision of every game into one padded
+batch and takes the gradient in a single `gpt_sequence` pass. Under the scalar
+GPT each worker had to keep a whole episode's graph alive until the reward was
+known; nothing like that is needed any more.
+
+The scaling is the September runs' on purpose — each document's (or episode's)
+terms averaged, then averaged over documents (or episodes) — so the learning
+rates found then still mean the same thing.
 """
 
 from __future__ import annotations
 
-import math
 import random
+
+import numpy as np
 
 from sim.config import load_scenario
 from sim.engine import Side, apply_empire_turn, apply_insurgency_turn, new_game, prepare_turn
 
+from . import karpathy_numpy as KN
 from .encoding import vocabulary
-from .policy import GptPolicy, new_config, params, set_weights, take_grads
-from .shim import K
+from .policy import GptPolicy, new_config
 
 # Per-process state, built once by the pool initializer.
 _W: dict = {}
 
 
-def worker_init(scenario_id: str, model: dict, empire_bots: tuple[str, ...]) -> None:
-    import sim.bots as bots
+def worker_init(scenario_id: str, overrides: dict, model: dict,
+                opponents: list[tuple[str, float]]) -> None:
+    from sim.bots import EMPIRE_BOTS
 
-    scenario = load_scenario(scenario_id)
+    scenario = load_scenario(scenario_id, **overrides)
     _W['scenario'] = scenario
     _W['vocab'] = vocabulary(scenario)
     _W['config'] = new_config(scenario, **model)
-    _W['empire'] = [getattr(bots, name) for name in empire_bots]
+    _W['opponents'] = [(name, EMPIRE_BOTS[name], weight) for name, weight in opponents]
 
 
-# -- objective 1: clone the teacher ----------------------------------------
+# -- the shared computation ---------------------------------------------------
 
-def clone_task(job: tuple) -> tuple:
-    """Teacher-forced cross-entropy over one slice of documents."""
-    weights, documents = job
-    config, vocab = _W['config'], _W['vocab']
-    set_weights(config, weights)
+def document_logp(config, documents: list[dict], with_entropy: bool = False):
+    """log pi(target | legal) for every decision of every document, in one pass.
 
-    total_loss, correct, steps = 0.0, 0, 0
-    for document in documents:
-        keys = [[] for _ in range(config['n_layer'])]
-        values = [[] for _ in range(config['n_layer'])]
-        logits = None
-        for pos, token in enumerate(document['prompt']):
-            logits = K.gpt(config, token, pos, keys, values)
-        pos = len(document['prompt'])
-
-        losses = []
-        previous = None
-        for step in document['steps']:
-            if previous is not None:
-                logits = K.gpt(config, previous, pos, keys, values)
-                pos += 1
-            legal = step['legal']
-            probs = K.softmax([logits[i] for i in legal])
-            index = legal.index(step['target'])
-            losses.append(-probs[index].log())
-            correct += max(range(len(legal)), key=lambda i: probs[i].data) == index
-            steps += 1
-            previous = step['target']
-
-        if not losses:
+    A document's decision i reads the logits after its prompt and its first i
+    targets, so the sequence fed is `prompt + targets[:-1]` and decision i is
+    row `len(prompt) - 1 + i`. Returns (logp, entropy or None, owner, correct):
+    `owner[j]` is the document decision j belongs to, `correct[j]` whether the
+    policy's own favourite was the target.
+    """
+    sequences, rows, owners, legal_masks, targets = [], [], [], [], []
+    vocab_size = config['vocab_size']
+    for d, doc in enumerate(documents):
+        steps = doc['steps']
+        if not steps:
             continue
-        loss = (1 / len(losses)) * sum(losses)
-        loss.backward()
-        total_loss += loss.data
+        seq = list(doc['prompt']) + [s['target'] for s in steps[:-1]]
+        base = len(doc['prompt']) - 1
+        b = len(sequences)
+        sequences.append(seq)
+        for i, step in enumerate(steps):
+            mask = np.full(vocab_size, KN.NEG)
+            mask[step['legal']] = 0.0
+            rows.append((b, base + i))
+            owners.append(d)
+            legal_masks.append(mask)
+            targets.append(step['target'])
 
-    return take_grads(config), total_loss, len(documents), correct, steps
+    T = max(len(s) for s in sequences)
+    batch = np.array([s + [0] * (T - len(s)) for s in sequences])   # right-pad; causal, so harmless
+    logits = KN.gpt_sequence(config, batch)                         # (B, T, V)
+    b_idx = np.array([r[0] for r in rows])
+    t_idx = np.array([r[1] for r in rows])
+    picked = logits[b_idx, t_idx]                                    # (N, V)
+    logp_all = KN.log_softmax(picked + np.stack(legal_masks))
+    n = len(targets)
+    targets = np.array(targets)
+    logp = logp_all[np.arange(n), targets]
+
+    entropy = None
+    if with_entropy:
+        entropy = -(logp_all.exp() * logp_all).sum(axis=-1)
+
+    correct = logp_all.data.argmax(axis=-1) == targets
+    return logp, entropy, np.array(owners), correct
 
 
-# -- objective 2: policy gradient -------------------------------------------
+# -- objective 1: clone the teacher -------------------------------------------
 
-def play_episode(config, scenario, vocab, empire_bot, rng) -> tuple:
-    """One game with the policy recording, returning its decisions and rewards.
+def clone_loss(config, documents: list[dict]):
+    """Teacher-forced cross-entropy, each document's steps averaged, then over documents."""
+    logp, _, owner, correct = document_logp(config, documents)
+    counts = np.bincount(owner, minlength=len(documents))
+    weight = 1.0 / (counts[owner] * len(documents))
+    loss = -(logp * weight).sum()
+    return loss, float(correct.mean()), int(len(correct))
+
+
+# -- objective 2: policy gradient ---------------------------------------------
+
+def play_episode(config, scenario, vocab, empire_bot, rng) -> dict:
+    """One game with the policy writing its turns down.
 
     The reward for an Insurgency turn is the change in margin across the whole
     round — its own resolution plus whatever the Empire's reply cost it — so
@@ -104,7 +130,6 @@ def play_episode(config, scenario, vocab, empire_bot, rng) -> tuple:
     empire = empire_bot(rng)
 
     rewards: list[float] = []
-    marks: list[int] = []      # index into policy.trace where each turn starts
     margin = 0.0
 
     for _ in range(2000):
@@ -112,7 +137,6 @@ def play_episode(config, scenario, vocab, empire_bot, rng) -> tuple:
         if state.game_over:
             break
         if state.to_move is Side.INSURGENCY:
-            marks.append(len(policy.trace))
             rewards.append(0.0)
             apply_insurgency_turn(state, policy.choose(state))
         else:
@@ -125,43 +149,66 @@ def play_episode(config, scenario, vocab, empire_bot, rng) -> tuple:
     final = state.scores[Side.INSURGENCY] - state.scores[Side.EMPIRE]
     if rewards:
         rewards[-1] += final - margin       # the end-of-game sweep lands here
-    return policy, rewards, marks, final
+    return {"documents": policy.documents, "rewards": rewards, "final": final,
+            "rounds": len(rewards)}
 
 
-def reinforce_task(job: tuple) -> tuple:
-    """Play `games` episodes and accumulate the policy gradient over them."""
-    weights, seed, games, baseline, scale, gamma, entropy_beta = job
+def play_task(job: tuple) -> list[dict]:
+    """Play `games` episodes against opponents drawn by weight; no gradients here."""
+    weights, seed, games = job
     config, vocab, scenario = _W['config'], _W['vocab'], _W['scenario']
-    set_weights(config, weights)
+    KN.set_weights(config, weights)
     rng = random.Random(seed)
+    names = [o[0] for o in _W['opponents']]
+    bots = [o[1] for o in _W['opponents']]
+    odds = [o[2] for o in _W['opponents']]
 
-    margins, returns, rounds = [], [], []
+    episodes = []
     for _ in range(games):
-        empire_bot = rng.choice(_W['empire'])
-        policy, rewards, marks, final = play_episode(config, scenario, vocab, empire_bot, rng)
+        i = rng.choices(range(len(bots)), weights=odds)[0]
+        episode = play_episode(config, scenario, vocab, bots[i], rng)
+        episode["opponent"] = names[i]
+        episodes.append(episode)
+    return episodes
 
-        # reward-to-go, so no action is credited with points scored before it
-        to_go = [0.0] * len(rewards)
-        running = 0.0
-        for t in range(len(rewards) - 1, -1, -1):
-            running = rewards[t] + gamma * running
-            to_go[t] = running
 
-        terms = []
-        for turn_index, start in enumerate(marks):
-            end = marks[turn_index + 1] if turn_index + 1 < len(marks) else len(policy.trace)
-            advantage = (to_go[turn_index] - baseline) / scale
-            for decision in policy.trace[start:end]:
-                terms.append(advantage * decision.logp)
-                if entropy_beta and decision.entropy is not None:
-                    terms.append(entropy_beta * decision.entropy)
+def rewards_to_go(rewards: list[float], gamma: float) -> list[float]:
+    """So no action is credited with points scored before it."""
+    out = [0.0] * len(rewards)
+    running = 0.0
+    for t in range(len(rewards) - 1, -1, -1):
+        running = rewards[t] + gamma * running
+        out[t] = running
+    return out
 
-        if terms:
-            loss = (-1 / len(terms)) * sum(terms)
-            loss.backward()
 
-        margins.append(final)
+def reinforce_loss(config, episodes: list[dict], baseline: float, scale: float,
+                   gamma: float, entropy_beta: float):
+    """The policy-gradient surrogate over a batch of episodes. Returns (loss, returns)."""
+    documents, advantages, episode_of = [], [], []
+    returns = []
+    for e, episode in enumerate(episodes):
+        to_go = rewards_to_go(episode["rewards"], gamma)
         returns.extend(to_go)
-        rounds.append(len(marks))
+        for turn, doc in enumerate(episode["documents"]):
+            documents.append(doc)
+            advantages.append((to_go[turn] - baseline) / scale)
+            episode_of.append(e)
 
-    return take_grads(config), margins, returns, rounds
+    logp, entropy, owner, _ = document_logp(config, documents, with_entropy=bool(entropy_beta))
+    advantage = np.array(advantages)[owner]
+    episode = np.array(episode_of)[owner]
+
+    # each episode's terms are averaged, as the scalar version did: one per decision,
+    # plus one entropy term per decision that had more than one legal move
+    # (decisions come out of document_logp in document order, then step order)
+    multi = np.array([len(step['legal']) > 1 for doc in documents for step in doc['steps']])
+    terms = np.bincount(episode, minlength=len(episodes)).astype(float)
+    if entropy_beta:
+        terms += np.bincount(episode, weights=multi.astype(float), minlength=len(episodes))
+    weight = 1.0 / (terms[episode] * len(episodes))
+
+    loss = -(logp * (advantage * weight)).sum()
+    if entropy_beta:
+        loss = loss - (entropy * (entropy_beta * multi * weight)).sum()
+    return loss, returns

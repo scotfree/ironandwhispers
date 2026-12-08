@@ -37,7 +37,7 @@ import matplotlib.pyplot as plt
 
 from gpt.shim import K
 from gpt import empire as E
-from gpt.policy import params, get_weights, set_weights
+from gpt.scalar import params, get_weights, set_weights
 from sim.bots import MonoLocEmpire, Mist2Insurgency
 from sim.engine import play_game, Side
 
