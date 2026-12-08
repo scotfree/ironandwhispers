@@ -542,9 +542,16 @@ $tile: #f6f1e6;
         animation: iaw-chip-pulse 1.5s ease-in-out infinite;
     }
 
-    &.ghost {
+    // Faded, so they read as last turn's. The built pawn is faded less and
+    // keeps its purple: greyed, it stopped saying whose troop it was.
+    &.ghost .iaw-chip {
         opacity: 0.55;
         filter: grayscale(0.5);
+    }
+
+    &.ghost .iaw-chip.iaw-chip-pawn {
+        opacity: 0.8;
+        filter: none;
     }
 }
 
@@ -559,6 +566,16 @@ $tile: #f6f1e6;
     background: none;
     box-shadow: none;
     padding: 0;
+
+    // Raised so it straddles the silhouette's foot the way the cards do: the
+    // pawn's weight is at its base, so centred in the same box it sat low.
+    position: relative;
+    top: -6px;
+
+    // The pawn file is drawn in the white/black convention and takes its
+    // colours from these, as .iaw-pawn does on the board.
+    --art-fill: #{$empire};
+    --art-stroke: #{color.adjust($empire, $lightness: -25%)};
 
     svg {
         width: 14px;

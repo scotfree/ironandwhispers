@@ -77,6 +77,12 @@ const PADDING = 14;
  */
 const ARROW_HALF = 22;
 /**
+ * The arrowhead's length, in board pixels. The shaft stops this short of the
+ * tip and the head is drawn from there, base on the shaft's end: a shaft run
+ * all the way to the point pokes its square end out either side of it.
+ */
+const ARROW_HEAD = 18;
+/**
  * Hide the Empire's supply arithmetic inside the town boxes.
  *
  * A build-time switch rather than a preference: it is here so the fuller
@@ -265,9 +271,9 @@ class BoardView {
      */
     arrowsSvg(width, height) {
         const head = (id) => `
-            <marker id="${id}" viewBox="0 0 10 10" refX="10" refY="5"
+            <marker id="${id}" viewBox="0 0 10 10" refX="0" refY="5"
                     markerUnits="userSpaceOnUse"
-                    markerWidth="18" markerHeight="18" orient="auto-start-reverse">
+                    markerWidth="${ARROW_HEAD}" markerHeight="${ARROW_HEAD}" orient="auto-start-reverse">
                 <path d="M 0 0 L 10 5 L 0 10 z" />
             </marker>`;
         return `<svg id="iaw-arrows" width="${width}" height="${height}">
@@ -1035,7 +1041,11 @@ class BoardView {
             const dx = (to.x - from.x) / length;
             const dy = (to.y - from.y) / length;
             const tail = { x: anchor.x - dx * ARROW_HALF, y: anchor.y - dy * ARROW_HALF };
-            const tip = { x: anchor.x + dx * ARROW_HALF, y: anchor.y + dy * ARROW_HALF };
+            // Where the shaft ends and the head begins; the head reaches the tip.
+            const shaftEnd = {
+                x: anchor.x + dx * (ARROW_HALF - ARROW_HEAD),
+                y: anchor.y + dy * (ARROW_HALF - ARROW_HEAD),
+            };
             // The count rides on the arrow's tail, as a token on the shaft.
             // There is no gap between tiles any more to put it in, and beside
             // the arrow it would land on a garrison or a stack.
@@ -1047,17 +1057,17 @@ class BoardView {
                    </g>`
                 : '';
             return `<line class="iaw-move-arrow" x1="${tail.x}" y1="${tail.y}"
-                          x2="${tip.x}" y2="${tip.y}"
+                          x2="${shaftEnd.x}" y2="${shaftEnd.y}"
                           marker-end="url(#${ghost ? 'iaw-arrowhead-ghost' : 'iaw-arrowhead'})" />${label}`;
         }).join('');
     }
     /**
      * Where a march between two touching tiles crosses their shared edge.
      *
-     * Not the middle of the edge: that is the middle of the tile's height, where
-     * the garrison sits on one side and the rebels' stacks on the other. A
-     * sideways march crosses low, in the strip under the silhouettes; an up or
-     * down march crosses right of centre, where one tile's strip meets the
+     * A sideways march crosses at the middle of the tiles' height (2026-12-08;
+     * it was low, in the strip under the silhouettes, which read as attached to
+     * the bottom of the card rather than as going from one to the other). An up
+     * or down march crosses right of centre, where one tile's strip meets the
      * other's roof and the name is clear of it. Anything not on the grid —
      * there should be nothing — falls back to the midpoint between centres.
      */
@@ -1070,7 +1080,7 @@ class BoardView {
         const b = centre(to);
         const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         if (from.y === to.y) {
-            return { x: middle.x, y: this.tileTop(from.y) + (FRAME_HEIGHT + TILE) / 2 };
+            return middle;
         }
         if (from.x === to.x) {
             return { x: this.tileLeft(from.x) + TILE * 0.78, y: middle.y };

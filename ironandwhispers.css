@@ -396,9 +396,13 @@
 .iaw-town-overlay:not(.ghost) .iaw-chip {
   animation: iaw-chip-pulse 1.5s ease-in-out infinite;
 }
-.iaw-town-overlay.ghost {
+.iaw-town-overlay.ghost .iaw-chip {
   opacity: 0.55;
   filter: grayscale(0.5);
+}
+.iaw-town-overlay.ghost .iaw-chip.iaw-chip-pawn {
+  opacity: 0.8;
+  filter: none;
 }
 
 @keyframes iaw-chip-pulse {
@@ -411,6 +415,10 @@
   background: none;
   box-shadow: none;
   padding: 0;
+  position: relative;
+  top: -6px;
+  --art-fill: #6b3fa0;
+  --art-stroke: rgb(17.9697529236%, 10.5803218148%, 26.8706585773%);
 }
 .iaw-chip.iaw-chip-pawn svg {
   width: 14px;
