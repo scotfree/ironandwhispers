@@ -208,6 +208,14 @@ same precedent as the cards still being
 for what it does, and *resistance* is the word to avoid. See *Vocabulary* in `design.md`,
 which records why: neither side is meant to be sympathetic.
 
+**Branch state (2026-12-08): `grid-maps` is pushed and deployed to Studio, not merged.**
+It is based on current `main`, so it merges cleanly. `origin/advanced-rules-deck-arrangement`
+(deck arrangement and two Empire unit types, done from another surface) predates the rename
+— it still writes `ironandwhisper.css` — and claims **game option 105 ("Full rules")**,
+which is why Map is 106. It touches the same files (`Game.php`, `Rules.php`, `Scenario.php`,
+`engine.py`, `BoardView.ts`, `EmpireTurn`), so rebase it onto `main` after `grid-maps` merges.
+Studio holds one branch at a time: deploying either overwrites the other.
+
 **Maps are grids of location tiles, and adjacency is touching** (2026-12-05, branch
 `grid-maps`, Decision 12 in `design.md`). `maps/*.json` is `grid` — rows of location keys,
 `"-"` for an empty cell — and `towns` keyed by grid key. Keys are **strings, not
@@ -256,7 +264,7 @@ failure the Vocabulary decision exists to prevent.
 
 Done:
 - BGA Studio project `ironandwhispers`, deploying cleanly over SFTP with a client build.
-- Full rules simulator, bots, 185 tests, an exploration notebook, and a batch runner.
+- Full rules simulator, bots, 209 tests, an exploration notebook, and a batch runner.
 - **The PHP port**: `dbmodel.sql`, `Scenario`, `Rules`, `Bots`, `Board`, `View`, `Game`,
   and the game states. See *How the port is put together* below.
 - **TypeScript client**: board from the map JSON, drag-and-drop placement, staged turns,
@@ -583,7 +591,7 @@ Done:
   user's choice over swiping on a desktop; and the swipe panels below 700px. Two Valleys on
   a phone is still wider than the panel and scrolls inside it — `game_interface_width.min`
   is 520 and raising it shrinks every map on phones, so it was left.
-- **169 PHP tests** against SQLite, plus `tests/selfplay.php` for cross-engine comparison.
+- **190 PHP tests** against SQLite, plus `tests/selfplay.php` for cross-engine comparison.
 - **Heuristic bots** on both sides, and a solo game against one.
 - **`GlobEmpire`, the bot that plays the way the game is played well** (`sim/bots.py`,
   `Bots::globEmpireTurn`), and game option 101 to choose between it and the heuristic bot
@@ -813,7 +821,7 @@ duplicating the graph.
 ## The simulator
 
 ```bash
-sim/.venv/bin/python -m pytest sim -q            # 185 tests (4 skip: two-person logs)
+sim/.venv/bin/python -m pytest sim -q            # 209 tests (4 skip: two-person logs)
 sim/.venv/bin/python -m sim.run --games 500      # batch runner
 sim/.venv/bin/python -m sim.run --games 500 --bots glob   # the good Empire bot
 sim/.venv/bin/python -m sim.run --games 500 --bots glob --insurgency mist   # both good bots
