@@ -1,12 +1,78 @@
 # GPT experiment — results
 
+Newest first. Every run's full log is in `gpt/runs/<name>/log.jsonl` (gitignored, on the machine that
+ran it); `notebooks/gpt_selfplay.ipynb` plots them on one axis. Nothing below is ever replaced: the
+September results are kept as they were measured, under the rules and opponents of the time.
+
+## December 2026 — location value on, self-play (`gpt-rebels`)
+
+Rules: Twelve Towns, option 103 (location value) on, the decoy rule (a location needs card presence to
+be resolved by the rebels). Margin is rebels minus Empire, greedy play, 200 games unless noted.
+Reference: MonoLoc vs Mist2 −0.04 (the rebels win 59% of games, about level on points).
+
+### Rebels alone, against MonoLoc and Monolith (`smoke`, `smoke2`)
+
+Started from September's `lowlr/best`, cloned from Mist2 (74% agreement), then policy gradient.
+
+| point | vs MonoLoc | vs Monolith |
+|---|---|---|
+| Mist2 | −0.09 | +6.34 |
+| clone of Mist2 | −0.58 | +5.78 |
+| `smoke` final | +4.53 | +6.53 |
+| `smoke2` final | +5.02 | +7.06 |
+
+What it learned: the whole hand on one empty location, resolved next turn, repeated. MonoLoc
+resolves one location a round for four rounds and then none (issue #1).
+
+### MonoOdds (a negative result)
+
+MonoLoc judging piles by deck odds at risk *r*. Greedy `smoke` final, 500 games:
++4.62 (r = 0, MonoLoc) → +3.53 (r = 0.5). Against Mist2 it costs the Empire badly above r = 0.2
+(+8.1 at r = 0.4). Not the fix: the hole is claim tempo, not pile caution.
+
+### Self-play 1: the Empire steers resolution and army (`sp30`, 30 min, 47 wall)
+
+| | start | end |
+|---|---|---|
+| rebel GPT vs MonoLoc | +5.02 | +8.46 |
+| rebel GPT vs Monolith | +6.58 | +6.53 |
+| Mist2 vs Empire GPT | +0.54 | +0.02 |
+| starting rebels vs Empire GPT | +4.95 | −2.84 |
+| current vs current | +4.95 | +3.73 |
+
+### Self-play 2: claims and gambles added (`sp30c`, 30 min)
+
+| | start | 5 min | 10 | 15 | 20 | 25 | end |
+|---|---|---|---|---|---|---|---|
+| rebel GPT vs MonoLoc | +8.50 | +8.29 | +7.67 | +9.86 | +9.29 | +9.52 | +9.55 |
+| rebel GPT vs Monolith | +6.13 | +6.03 | +5.92 | +7.72 | +7.20 | +6.54 | +6.51 |
+| Mist2 vs Empire GPT | +1.25 | +1.35 | +0.91 | +0.41 | +0.09 | −0.08 | +0.03 |
+| starting rebels vs Empire GPT | +8.46 | −5.87 | −5.92 | −5.76 | −5.46 | −5.63 | −6.22 |
+| current vs current | +8.46 | −1.08 | +1.06 | +0.30 | −0.20 | +0.45 | −0.28 |
+
+Empire clone: 96.5% agreement with MonoLoc. Against the rebel GPT the trained Empire claims ~14
+locations a game (10 that MonoLoc would not), sends a second troop 3 times, puts a picket on 2+ cards
+twice, gambles about once, and resolves ~7 locations (MonoLoc: 4).
+
+**Shipped to BGA** (2026-12-10): `sp30c/rebel_best` (step 10,218) and `sp30c/empire_best` (step
+6,988), as `gpt/weights/*.json`. PHP self-play, 300 games: rebel GPT vs MonoLoc +9.65, Empire GPT vs
+Mist2 −0.05, GPT vs GPT −0.20.
+
+### Overnight, 2026-12-10 (`nightA`, `nightB`, 8 h each, 5 workers each)
+
+`nightA`: `sp30c` continued. `nightB`: width 16 (4,576 weights) from fresh clones — rebels of Mist2,
+Empire of MonoLoc — to test whether width 8 is the limit. Results to follow.
+
+## September 2026 — capture-only scoring (`gpt-experiment`)
+
+
 Margin is rebel score minus Empire score. For reference, the hand-written
 bots over 200 games: random −1.85 / heuristic −1.13 / **MistBot +5.57**
 against GlobEmpire, and +3.88 / +6.83 / +3.80 against HeuristicEmpire.
 `greedy vs GlobEmpire` is the honest single number — HeuristicEmpire is weak
 enough that random rebels beat it.
 
-### Checkpoints, measured per opponent
+#### Checkpoints, measured per opponent
 
 200 games each. `greedy vs GlobEmpire` is the column that matters.
 
@@ -20,7 +86,7 @@ enough that random rebels beat it.
 
 MistBot for comparison: **+5.57** vs GlobEmpire, +3.80 vs HeuristicEmpire.
 
-### overnight
+#### overnight
 
 1520 parameters · clone 6 epochs over 4000 MistBot games · RL 150.0 min at lr 0.003 · 8 workers
 
@@ -39,7 +105,7 @@ MistBot for comparison: **+5.57** vs GlobEmpire, +3.80 vs HeuristicEmpire.
 Clone: loss 1.129 → 0.558, teacher agreement 51% → 75% over 2712 steps.
 RL: 11200 episodes, batch margin +2.78 → +8.00 (best batch +10.06 at step 320), game length 6.7 → 19.9 rounds.
 
-### lowlr
+#### lowlr
 
 1520 parameters · clone 6 epochs over 4000 MistBot games · RL 55.0 min at lr 0.0008 · 6 workers
 
@@ -63,7 +129,7 @@ Ran 57 minutes.
 
 RL: 13200 episodes, batch margin +2.25 → +6.67 (best batch +7.79 at step 530), game length 8.5 → 17.2 rounds.
 
-### control
+#### control
 
 1520 parameters · clone 6 epochs over 4000 MistBot games · RL 55.0 min at lr 0.003 · 6 workers
 
@@ -82,7 +148,7 @@ Ran 58 minutes.
 RL: 6960 episodes, batch margin +0.25 → +2.88 (best batch +5.50 at step 220), game length 12.3 → 19.8 rounds.
 
 
-## What the night says
+### What the night says
 
 **A 1,520-parameter GPT can play this game.** Cloned from MistBot for 31
 minutes it reaches +3.91 against GlobEmpire and wins 96% — past both
@@ -118,7 +184,7 @@ its 0-point resolutions shrink the board — while the GPT lets the game run to
 11-18 rounds and keeps capturing. Two ways to win a game that look nothing
 alike in the score.
 
-## What to change next
+### What to change next
 
 1. **Weight the opponents, or train against GlobEmpire alone.** This is the
    one-line change with the largest expected effect, and every number above is
