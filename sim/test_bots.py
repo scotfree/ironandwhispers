@@ -22,6 +22,9 @@ from .bots import (
     Mist2Insurgency,
     MistBot,
     MonoLocEmpire,
+    MonoOddsEmpire,
+    pile_distribution,
+    unseen_pool,
 )
 from .config import CardType, GameMap, Scenario, TownDef, Unit
 from .engine import (
@@ -782,3 +785,80 @@ def test_monoloc_plays_whole_games_legally():
                 state = play_game(scenario_, MonoLocEmpire(),
                                   rebels(random.Random(seed_)), random.Random(seed_))
                 assert state.game_over
+
+
+# ---------------------------------------------------------------------------
+# MonoOdds: MonoLoc, judging a pile by the odds
+# ---------------------------------------------------------------------------
+
+def monoodds_turn(st, risk=0.25):
+    return MonoOddsEmpire(random.Random(0), risk=risk).choose(st)
+
+
+def test_pile_distribution_is_the_hypergeometric():
+    """Brute force over every way to draw 3 cards from 4 ones and 3 zeros."""
+    from itertools import combinations
+    cards = [1] * 4 + [0] * 3
+    counts = [0] * 4
+    for hand in combinations(range(len(cards)), 3):
+        counts[sum(cards[i] for i in hand)] += 1
+    expected = [c / sum(counts) for c in counts]
+    got = pile_distribution(((0, 3), (1, 4)), 3)
+    assert len(got) == 4
+    assert all(abs(a - b) < 1e-12 for a, b in zip(got, expected))
+
+
+def test_the_unseen_pool_is_the_deck_less_what_is_face_up():
+    st = board()
+    st.towns["b"].revealed = [Card(uid=1, type_id="influence1", presence=1),
+                              Card(uid=2, type_id="influence0", presence=0)]
+    assert unseen_pool(st) == {1: 7, 0: 7}
+
+
+def test_monoodds_stands_two_troops_on_a_three_card_pile():
+    """The rebel GPT's stack: three face-down cards from a half-decoy deck are
+    worth 3 about one time in nine. MonoLoc reads it as 3 and keeps away; at
+    a 25% risk two troops are enough to stand there."""
+    st = board()
+    seed(st, "b", 3)
+    assert MonoLocEmpire(random.Random(0)).worst_case(st, st.towns["b"]) == 3
+    assert MonoOddsEmpire(random.Random(0), risk=0.25).worst_case(st, st.towns["b"]) == 2
+
+
+def test_monoodds_at_no_risk_is_monolocs_bound():
+    st = board()
+    seed(st, "b", 3)
+    assert MonoOddsEmpire(random.Random(0), risk=0.0).worst_case(st, st.towns["b"]) == 3
+
+
+def test_monoodds_bound_cannot_exceed_the_cards_left_to_be_in_the_pile():
+    """Only two +1 cards are unaccounted for, so three face-down cards are worth
+    at most 2 even at no risk; the plain worst case still says 3."""
+    st = board(deck={"influence1": 2, "influence0": 8})
+    seed(st, "b", 3)
+    assert MonoOddsEmpire(random.Random(0), risk=0.0).worst_case(st, st.towns["b"]) == 2
+
+
+def test_monoodds_holds_still_where_it_gambles():
+    """A resolution that is not certain is not applied to the plan, because the
+    plan's copy of the board holds the real cards. Its garrison stays and
+    nothing is built there."""
+    st = board()
+    st.towns["a"].troops = 2
+    seed(st, "a", 3)            # likely a win at two troops, not a certain one
+    seed(st, "b", 1)            # something to march at, to tempt it out
+    t = monoodds_turn(st)
+    assert t.resolve == "a"
+    assert all(src != "a" for src, _, _ in t.moves)
+    assert "a" not in t.produce
+
+
+def test_monoodds_plays_whole_games_legally():
+    for location_value in (True, False):
+        scenario_ = load_scenario("baseline", location_value=location_value)
+        for seed_ in range(10):
+            for rebels in (Mist2Insurgency, MistBot, HeuristicInsurgency):
+                for risk in (0.1, 0.4):
+                    state = play_game(scenario_, MonoOddsEmpire(risk=risk),
+                                      rebels(random.Random(seed_)), random.Random(seed_))
+                    assert state.game_over

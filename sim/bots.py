@@ -12,6 +12,8 @@ known deck composition.
 from __future__ import annotations
 
 import random
+from functools import lru_cache
+from math import comb
 
 from .engine import (
     EmpireTurn,
@@ -1213,6 +1215,137 @@ class MonoLocEmpire(ImperialMonolithBot):
         return after > before
 
 
+def unseen_pool(state: GameState) -> dict[int, int]:
+    """Cards the Empire has not seen, counted by presence value.
+
+    The deck's make-up is public, and every card is face up somewhere or not;
+    so what is unaccounted for is the deck less everything face up on the board.
+    That pool holds the face-down piles, the rebels' hand and the deck itself,
+    and the Empire cannot tell those apart.
+    """
+    pool: dict[int, int] = {}
+    for type_id, quantity in state.scenario.deck.items():
+        value = state.scenario.card_types[type_id].presence
+        pool[value] = pool.get(value, 0) + quantity
+    for town in state.towns.values():
+        for card in town.revealed:
+            pool[card.presence] = pool.get(card.presence, 0) - 1
+    return {v: c for v, c in pool.items() if c > 0}
+
+
+@lru_cache(maxsize=4096)
+def pile_distribution(pool: tuple[tuple[int, int], ...], n: int) -> tuple[float, ...]:
+    """P(n cards drawn without replacement from `pool` total s), indexed by s.
+
+    `pool` is ((presence value, count), ...). Multivariate hypergeometric: count
+    the ways to pick k_v cards of each value with sum k_v = n, weighted by the
+    product of C(count_v, k_v), over C(N, n). Built one value at a time as a
+    table ways[k][s] — k cards chosen so far, summing to s.
+    """
+    total = sum(c for _, c in pool)
+    n = min(n, total)
+    ways = [[0] * (max(v for v, _ in pool) * n + 1 if pool else 1) for _ in range(n + 1)]
+    ways[0][0] = 1
+    for value, count in pool:
+        nxt = [[0] * len(ways[0]) for _ in range(n + 1)]
+        for k in range(n + 1):
+            for s, w in enumerate(ways[k]):
+                if not w:
+                    continue
+                for j in range(0, min(count, n - k) + 1):
+                    nxt[k + j][s + j * value] += w * comb(count, j)
+        ways = nxt
+    denominator = comb(total, n)
+    return tuple(w / denominator for w in ways[n])
+
+
+class MonoOddsEmpire(MonoLocEmpire):
+    """MonoLoc, judging a pile by the odds rather than by its worst case.
+
+    Every cautious thing the Monolith family does — retreat, refuse a march,
+    refuse a claim, refuse to resolve — compares troops against `worst_case`:
+    every face-down card assumed to be the best in the deck. In the baseline
+    deck 40% of the cards are decoys, so that bound is rarely close. A pile of
+    three is worth 3 about a fifth of the time; a person standing two troops on
+    it is usually right, and MonoLoc never will.
+
+    It was written because of what a trained rebel policy found (issue #1,
+    2026-12-08): put the whole hand on one empty location, resolve it next
+    turn, repeat. MonoLoc will not stand next to a 3-card pile, so the rebels
+    take a location every turn unopposed — +4.5 a game against MonoLoc, where
+    Mist2 manages about 0.
+
+    **The one change** is `worst_case`, which becomes a *plausible* worst case:
+    the revealed presence plus the smallest total the face-down cards stay at
+    or under with probability at least 1 - `risk`, treating them as drawn
+    without replacement from everything the Empire has not seen
+    (`unseen_pool`). Since the Empire wins ties, a garrison that meets it loses
+    with probability at most `risk`. Every comparison inherited from GlobEmpire,
+    the Monolith and MonoLoc reads it, so they all become odds tests at once.
+
+    The model is naive on purpose: the rebels do not draw their piles at random,
+    they choose them, and a pile someone has built is likelier to be real than a
+    random one. `risk` is where that is tuned rather than modelled.
+
+    **A resolution that is not certain is a gamble**, and is planned as one.
+    GlobEmpire plans its turn on a copy of the board with its resolution already
+    applied — harmless when the win is certain, cheating when it is not, since
+    the copy holds the real cards. So a gamble is not applied to the copy; its
+    garrison holds still (`_hold`) and nothing is built there, because if the
+    fight is lost the troops are gone and the town is the rebels'.
+
+    risk  the most chance of losing this bot will accept, anywhere. 0 is
+          MonoLoc, except that a pile's bound is also capped by what cards are
+          left to be in it.
+    """
+
+    def __init__(self, rng: random.Random | None = None, risk: float = 0.25):
+        super().__init__(rng)
+        self.risk = risk
+
+    def worst_case(self, state: GameState, town) -> int:
+        revealed = sum(c.presence for c in town.revealed)
+        n = len(town.pile)
+        if n == 0:
+            return revealed
+        pool = tuple(sorted(unseen_pool(state).items()))
+        cumulative = 0.0
+        for total, p in enumerate(pile_distribution(pool, n)):
+            cumulative += p
+            if cumulative >= 1 - self.risk - 1e-12:
+                return revealed + total
+        return revealed + n * state.scenario.max_card_presence
+
+    @staticmethod
+    def _certain(state: GameState, town) -> bool:
+        return town.troops * state.scenario.unit.presence >= GlobEmpire.worst_case(state, town)
+
+    def choose(self, state: GameState) -> EmpireTurn:
+        """GlobEmpire's turn, except that a gamble is not applied to the plan."""
+        board = state.clone()
+
+        resolve = self._resolution(board)
+        gamble = resolve is not None and not self._certain(board, board.towns[resolve])
+        if resolve is not None and not gamble:
+            resolve_town(board, resolve, Side.EMPIRE)
+
+        standing = board.clone()
+        moves = self._moves(board)
+        produce = self._production(standing, board)
+        if gamble:
+            moves = _hold(moves, resolve)
+            produce.pop(resolve, None)
+        for town_id, count in produce.items():
+            board.towns[town_id].troops += count
+
+        return EmpireTurn(
+            produce=produce,
+            moves=moves,
+            resolve=resolve,
+            disband=self._disband(board),
+        )
+
+
 # ---------------------------------------------------------------------------
 # The Insurgency that plays the map
 # ---------------------------------------------------------------------------
@@ -1565,6 +1698,7 @@ EMPIRE_BOTS = {
     "glob2": Glob2Empire,
     "monolith": ImperialMonolithBot,
     "monoloc": MonoLocEmpire,
+    "monoodds": MonoOddsEmpire,
 }
 
 INSURGENCY_BOTS = {
