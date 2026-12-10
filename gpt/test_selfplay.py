@@ -145,3 +145,83 @@ def test_cloning_the_empire_lowers_the_loss():
         first = first if first is not None else float(loss.data)
         KN.set_weights(config, adam.step(KN.get_weights(config), KN.get_grads(config)))
     assert float(loss.data) < first
+
+
+# -- the claiming Empire --------------------------------------------------------
+
+from .empire_policy import MAX_CLAIMS, ClaimingMonoLoc
+from .empire_policy import vocabulary as claim_vocabulary
+
+
+class Scripted:
+    """Always the first real option: gambles where it can, claims until it cannot."""
+
+    def __init__(self):
+        self.gambles = self.claims = self.repeats = 0
+
+    def begin(self, state):
+        self.board, self.claimed = state, []
+
+    def resolve(self, options, default):
+        pick = options[-1] if len(options) > 1 else None
+        if pick is not None and not ClaimingMonoLoc._certain(self.board, self.board.towns[pick]):
+            self.gambles += 1
+        return pick
+
+    def claim(self, options, default):
+        pick = options[1] if len(options) > 1 else None
+        if pick is not None:
+            self.claims += 1
+            self.repeats += pick in self.claimed
+            self.claimed.append(pick)
+        return pick
+
+    def army(self, options, default):
+        return default
+
+
+def test_claiming_teacher_plays_like_monoloc():
+    same = 0
+    for seed in range(20):
+        plain = play_game(SC, MonoLocEmpire(random.Random(seed)), Mist2Insurgency(random.Random(seed)),
+                          random.Random(seed))
+        rng = random.Random(seed)
+        chooser = EmpireChooser(None, claim_vocabulary(SC), record=True, teacher=True)
+        steered = play_game(SC, ClaimingMonoLoc(chooser, rng), Mist2Insurgency(rng), rng)
+        same += steered.log == plain.log
+    # only the cap of MAX_CLAIMS claims a turn may tell them apart
+    assert same >= 18
+
+
+def test_gambles_and_uncertain_and_repeated_claims_play_legally():
+    totals = Scripted()
+    for seed in range(30):
+        rng = random.Random(seed)
+        scripted = Scripted()
+        play_game(SC, ClaimingMonoLoc(scripted, rng), Mist2Insurgency(rng), rng)  # raises if illegal
+        totals.gambles += scripted.gambles
+        totals.claims += scripted.claims
+        totals.repeats += scripted.repeats
+    assert totals.gambles > 0 and totals.claims > 0 and totals.repeats > 0
+
+
+def test_claiming_documents_fit_the_block_and_line_up_with_turns():
+    vocab = claim_vocabulary(SC)
+    for seed in range(5):
+        rng = random.Random(seed)
+        chooser = EmpireChooser(new_config(SC), vocab, rng=random.Random(seed), record=True)
+
+        class CountingClaims(ClaimingMonoLoc):
+            turns = 0
+
+            def choose(self, state):
+                self.turns += 1
+                return super().choose(state)
+
+        bot = CountingClaims(chooser, rng)
+        play_game(SC, bot, Mist2Insurgency(rng), rng)
+        assert len(chooser.documents) == bot.turns
+        for doc in chooser.documents:
+            assert len(doc["prompt"]) + len(doc["steps"]) - 1 <= vocab.block_size
+            claims = len(doc["steps"]) - 2
+            assert claims <= MAX_CLAIMS

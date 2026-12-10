@@ -1177,31 +1177,36 @@ class MonoLocEmpire(ImperialMonolithBot):
         sources have troops to spare and what the network can feed.
         """
         while True:
-            best, best_key = None, None
-            for target in board.unresolved:
-                if target.troops > 0 or not self._safe_with(board, target.id, 1):
-                    continue
-                for src in target.neighbors:
-                    source = board.towns[src]
-                    keep = 0 if source.resolved else 1
-                    if available(src) - keep < 1:
-                        continue
-                    if not self._safe_with(board, src, source.troops - 1):
-                        continue
-                    if self._starves(board, src, target.id):
-                        continue
-                    key = (
-                        self.worst_case(board, target),     # points, if any
-                        town_supply(board, target.id),
-                        town_production(board, target.id),
-                        available(src),                     # the deepest source
-                        target.id,
-                        src,
-                    )
-                    if best_key is None or key > best_key:
-                        best, best_key = (src, target.id), key
+            best = self._next_claim(board, available)
             if best is None or not commit(best[0], best[1], 1):
                 return
+
+    def _next_claim(self, board, available) -> tuple[str, str] | None:
+        """The (source, target) `_claim` would take next, or None."""
+        best, best_key = None, None
+        for target in board.unresolved:
+            if target.troops > 0 or not self._safe_with(board, target.id, 1):
+                continue
+            for src in target.neighbors:
+                source = board.towns[src]
+                keep = 0 if source.resolved else 1
+                if available(src) - keep < 1:
+                    continue
+                if not self._safe_with(board, src, source.troops - 1):
+                    continue
+                if self._starves(board, src, target.id):
+                    continue
+                key = (
+                    self.worst_case(board, target),     # points, if any
+                    town_supply(board, target.id),
+                    town_production(board, target.id),
+                    available(src),                     # the deepest source
+                    target.id,
+                    src,
+                )
+                if best_key is None or key > best_key:
+                    best, best_key = (src, target.id), key
+        return best
 
     @staticmethod
     def _starves(board: GameState, src: str, dst: str) -> bool:

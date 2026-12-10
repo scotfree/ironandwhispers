@@ -58,9 +58,8 @@ from sim.engine import (Side, apply_empire_turn, apply_insurgency_turn, new_game
                         prepare_turn, winner)
 
 from . import karpathy_numpy as KN
-from .empire import SteeredMonoLoc
-from .empire import vocabulary as empire_vocabulary
-from .empire_policy import EmpireChooser
+from .empire_policy import empire_bot
+from .empire_policy import vocabulary as empire_vocabulary
 from .empire_policy import new_config as empire_config
 from .encoding import vocabulary as rebel_vocabulary
 from .experiment import Log, clone, parse_overrides
@@ -78,7 +77,7 @@ def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_mod
     scenario = load_scenario(scenario_id, **overrides)
     _W['scenario'] = scenario
     _W['rebel_vocab'] = rebel_vocabulary(scenario)
-    _W['empire_vocab'] = empire_vocabulary(scenario)
+    _W['empire_vocab'] = empire_vocabulary(scenario, empire_model.get("claims", True))
     _W['rebel_config'] = rebel_config(scenario, **rebel_model)
     _W['empire_config'] = empire_config(scenario, **empire_model)
 
@@ -104,8 +103,7 @@ def make_empire(spec, rng, greedy, record):
         return EMPIRE_BOTS[spec](rng), None
     config = _W['empire_config']
     KN.set_weights(config, spec)
-    chooser = EmpireChooser(config, _W['empire_vocab'], rng=rng, greedy=greedy, record=record)
-    return SteeredMonoLoc(chooser, rng), chooser
+    return empire_bot(config, _W['empire_vocab'], rng, greedy=greedy, record=record)
 
 
 def play_match(rebel_spec, empire_spec, rng, greedy=False, record=False) -> dict:
@@ -186,8 +184,9 @@ def teacher_task(job: tuple) -> list[dict]:
     for i in range(games):
         rng = random.Random(seed * 7919 + i)
         rebel, _ = make_rebel(rebel_spec, rng, greedy=False, record=False)
-        chooser = EmpireChooser(None, _W['empire_vocab'], rng=rng, record=True, teacher=True)
-        play_game(_W['scenario'], SteeredMonoLoc(chooser, rng), rebel, rng)
+        bot, chooser = empire_bot(None, _W['empire_vocab'], rng, record=True)
+        chooser.teacher = True
+        play_game(_W['scenario'], bot, rebel, rng)
         docs += chooser.documents
     return docs
 
@@ -298,6 +297,8 @@ def main() -> None:
     parser.add_argument("--rebel", required=True, help="the rebels' starting checkpoint (resumed)")
     parser.add_argument("--empire", default=None,
                         help="the Empire's starting checkpoint (resumed); default: clone MonoLoc")
+    parser.add_argument("--no-claims", dest="claims", action="store_false",
+                        help="a new Empire steers only the resolution and the army (sp30's Empire)")
     parser.add_argument("--minutes", type=float, default=30.0)
     parser.add_argument("--games", type=int, default=32, help="games per side per step")
     parser.add_argument("--lr", type=float, default=0.0008)
@@ -322,7 +323,11 @@ def main() -> None:
     rebel_ck = load_checkpoint(args.rebel)
     rebel_model = rebel_ck["model"]
     empire_ck = load_checkpoint(args.empire) if args.empire else None
-    empire_model = empire_ck["model"] if empire_ck else dict(n_embd=8, n_head=2, n_layer=1, seed=0)
+    if empire_ck:
+        empire_model = empire_ck["model"]
+        empire_model.setdefault("claims", False)     # checkpoints from before the claims
+    else:
+        empire_model = dict(n_embd=8, n_head=2, n_layer=1, seed=0, claims=args.claims)
 
     rebel = Side_("rebel", rebel_config(scenario, **rebel_model), rebel_ck["weights"], args.lr, rebel_ck)
     e_config = empire_config(scenario, **empire_model)
@@ -383,16 +388,20 @@ def main() -> None:
         next_snapshot = time.time() + args.snapshot_minutes * 60
         next_eval = time.time() + args.eval_minutes * 60
         step = 0
+        timing = {"play": 0.0, "update": 0.0}
 
         while time.time() < deadline:
             step += 1
             matches = schedule(rebel, empire, args.games, rng)
             rng.shuffle(matches)
             jobs = [(step * 1000 + w, matches[w::args.workers]) for w in range(args.workers)]
+            t0 = time.time()
             games = [g for chunk in pool.map(play_task, jobs) for g in chunk]
-
+            t1 = time.time()
             rebel.update([g["rebel"] for g in games if "rebel" in g], args)
             empire.update([g["empire"] for g in games if "empire" in g], args)
+            timing["play"] += t1 - t0
+            timing["update"] += time.time() - t1
 
             if step % 10 == 0:
                 by: dict[str, list] = {}
@@ -401,9 +410,13 @@ def main() -> None:
                 log.write(phase="rl", step=step, margin={k: round(stats.mean(v), 3) for k, v in by.items()},
                           rounds=round(stats.mean(g["rounds"] for g in games), 2),
                           rebel=dict(rebel.rl), empire=dict(empire.rl),
+                          ms_play=round(timing["play"] * 100, 1), ms_update=round(timing["update"] * 100, 1),
                           minutes=round((time.time() - started) / 60, 2))
                 margins = "  ".join(f"{k} {stats.mean(v):+5.2f}" for k, v in sorted(by.items()))
-                print(f"  step {step:5d} | {margins} | {(time.time() - started) / 60:5.1f} min", flush=True)
+                print(f"  step {step:5d} | {margins} | {timing['play'] * 100:4.0f}+{timing['update'] * 100:3.0f} ms | "
+                      f"{(time.time() - started) / 60:5.1f} min", flush=True)
+            if step % 10 == 0:
+                timing = {"play": 0.0, "update": 0.0}
 
             if time.time() >= next_snapshot:
                 rebel.snapshots.append(rebel.weights.copy())
