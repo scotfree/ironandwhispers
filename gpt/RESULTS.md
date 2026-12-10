@@ -60,8 +60,62 @@ Mist2 −0.05, GPT vs GPT −0.20.
 
 ### Overnight, 2026-12-10 (`nightA`, `nightB`, 8 h each, 5 workers each)
 
-`nightA`: `sp30c` continued. `nightB`: width 16 (4,576 weights) from fresh clones — rebels of Mist2,
-Empire of MonoLoc — to test whether width 8 is the limit. Results to follow.
+`nightA`: `sp30c` continued at width 8. `nightB`: width 16 (4,576 rebel / 4,672 Empire weights) from
+fresh clones — rebels of Mist2, Empire of MonoLoc — to test whether width 8 is the limit. Each then
+resumed for 3 more hours as `nightA2` / `nightB2` (weights, Adam state and step counters carried
+over; snapshot pool restarted). Final evaluations, 200 greedy games each:
+
+| | A, 8 h | A, +3 h | B, 8 h | B, +3 h | sp30c (shipped before) |
+|---|---|---|---|---|---|
+| rebel GPT vs MonoLoc | +16.85 | **+17.46** | +13.92 | +16.58 | +9.55 |
+| rebel GPT vs Monolith | +1.33 | **+12.28** | +6.88 | +5.75 | +6.51 |
+| Mist2 vs Empire GPT | −0.38 | −0.28 | −0.44 | **−0.57** | +0.03 |
+| starting rebels vs Empire GPT | −3.92 | −1.02 | −3.86 | +0.90 | −6.22 |
+| current vs current | +1.58 | +2.05 | −1.00 | +0.19 | −0.28 |
+
+Standard errors ±0.15–0.47. "Starting rebels" is each run's own starting point, so that row does not
+compare across columns.
+
+**Cross-play of the final checkpoints**, 1,000 greedy games per pairing:
+
+| rebels ↓ · Empire → | A | B | sp30c | MonoLoc |
+|---|---|---|---|---|
+| A | +2.35 | **+0.10** | +4.62 | +17.73 |
+| B | +0.50 | +0.09 | +5.15 | +16.80 |
+| sp30c | +1.24 | −0.85 | −0.62 | +9.93 |
+| Mist2 | −0.76 | −0.77 | −0.19 | |
+
+Standard errors 0.08–0.17.
+
+**What it says.**
+
+- **The rebels kept learning against MonoLoc**, from +9.6 to about +17.
+- **Against the Monolith they did not improve, and the score is unstable.** Run A's margin swings
+  between about 0 and +13 from one 10-minute evaluation to the next, averaging about +6. The
+  +1.33 → +12.28 in the table is where two runs happened to stop, not something learned. The
+  Monolith is never in the training mix, so nothing holds that skill in place. The notebook's 5-minute
+  run from the shipped weights shows the same thing: +13.1 at the start, +1.5 at the end.
+- **The Empire barely moved.** Mist2 against it went from +0.03 to about −0.5 at best, one to two
+  standard errors, while MonoLoc itself scores −0.09 against Mist2.
+- **Width was not the limit.** At twice the width, run B's rebels were no better than run A's, and
+  its Empire only slightly better. The Empire's ceiling looks like the structure MonoLoc gives it: the
+  model chooses resolutions, claims and where the army marches, and MonoLoc does everything else.
+
+**Shipped to BGA** (2026-12-10, second time):
+
+- The rebels are `nightA2/rebel_final` (width 8, step 80,322).
+- The Empire is `nightB2/empire_final` (width 16, step 55,256), chosen because it gives up the least
+  to every rebel in the cross-play.
+
+PHP self-play, 300 games, rebels minus Empire:
+
+| Rebels vs Empire | Margin | Rebels win |
+|---|---|---|
+| rebel GPT vs MonoLoc | +17.2 | 99% |
+| Mist2 vs Empire GPT | −0.76 | |
+| GPT vs GPT | −0.14 | |
+
+Each matches the Python cross-play.
 
 ## September 2026 — capture-only scoring (`gpt-experiment`)
 

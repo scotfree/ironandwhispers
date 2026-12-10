@@ -4,6 +4,8 @@ jupytext:
   text_representation:
     extension: .md
     format_name: myst
+    format_version: 0.13
+    jupytext_version: 1.19.5
 kernelspec:
   display_name: Python 3
   language: python
@@ -209,7 +211,7 @@ To make it play, the board goes in as a short sequence, and a move comes out as 
 draw.pipeline([
     ("Board", "what this side\nmay see"),
     ("Tokens", "one per location,\nplus the hand"),
-    ("GPT", "1 layer, 2 heads,\nwidth 8"),
+    ("GPT", "1 layer, 2 heads,\nwidth 8 or 16"),
     ("Scores", "a logit for every\ntoken in the vocabulary"),
     ("Mask", "only the legal\nmoves remain"),
     ("Move", "highest score wins;\nfed back in as a token"),
@@ -371,7 +373,8 @@ plt.show()
 
 Karpathy's dependency-free GPT, ported to numpy (`gpt/karpathy_numpy.py`, kept free of anything
 about this game) — the same function, the same names, the same random initialisation. One layer of
-two-head attention and a small MLP, width 8:
+two-head attention and a small MLP. The shipped rebels are width 8; the shipped Empire is
+width 16, from the overnight run that tested whether width was the limit (section 5). The rebels:
 
 ```{code-cell} ipython3
 total = 0
@@ -381,7 +384,7 @@ for name, p in REBEL_GPT["state_dict"].items():
 print(f"  {'total':<18} {'':>10}  {total:>5} weights")
 ```
 
-`wte` turns a token into 8 numbers and `wpe` adds 8 more for its position; attention lets each
+`wte` turns a token into 8 numbers and `wpe` adds 8 more for its position (16 each in the Empire); attention lets each
 position look back at earlier ones (a placement can look at every location and every earlier
 choice); `lm_head` turns the result back into a score per token. On BGA the same arithmetic runs in
 PHP (`modules/php/Gpt.php`), checked against this code decision for decision on 700 positions.
@@ -488,19 +491,31 @@ Rebels.
 
 Every run writes `gpt/runs/<name>/log.jsonl` and nothing is ever overwritten, so all of them can be
 put on one axis. `sp30` was the first self-play run (the Empire steering only resolution and army),
-`sp30c` the second (claims and gambles added) — its best checkpoints are what ship — and `nightA` /
-`nightB` are the overnight runs: `sp30c` continued, and a network twice as wide trained from fresh
-clones. Runs still going are drawn as far as they have got.
+`sp30c` the second (claims and gambles added), and `nightA` / `nightB` the overnight runs: `sp30c`
+continued at width 8, and a network twice as wide trained from fresh clones. Each ran 8 hours and was
+then resumed for 3 more as `nightA2` / `nightB2`, drawn here as one line. What ships is the rebels
+from A and the Empire from B, chosen by playing every final checkpoint against every other.
 
 ```{code-cell} ipython3
+# a resumed run continues its predecessor's line, offset by the minutes it had already run
+CONTINUES = {"nightA2": "nightA", "nightB2": "nightB"}
 runs = [r for r in ["sp30", "sp30c", "nightA", "nightB"] if (root / "gpt" / "runs" / r / "log.jsonl").exists()]
 runs.append(RUN)
+
+def joined(run):
+    rows = [dict(r) for r in evals(run)]
+    for later, earlier in CONTINUES.items():
+        if earlier == run and (root / "gpt" / "runs" / later / "log.jsonl").exists():
+            offset = rows[-1]["minutes"]
+            rows += [dict(r, minutes=r["minutes"] + offset) for r in evals(later) if r.get("tag") != "initial"]
+    return rows
 
 fig, axes = plt.subplots(1, 3, figsize=(17, 4.2), sharey=True)
 for ax, key in zip(axes, ["R vs E", "R vs monoloc", "mist2 vs E"]):
     for run in runs:
-        rows = evals(run)
-        ax.plot([r["minutes"] for r in rows], [r[key]["margin"] for r in rows], ".-", label=run)
+        rows = joined(run)
+        ax.plot([r["minutes"] for r in rows], [r[key]["margin"] for r in rows], ".-",
+                label=run + ("+2" if run in CONTINUES.values() else ""))
     ax.axhline(0, color="#999", linewidth=0.8)
     ax.set_title(YARDSTICKS[key][0])
     ax.set_xlabel("minutes into the run")
@@ -510,5 +525,25 @@ plt.show()
 ```
 
 `R vs E` compares each run with itself; the other two compare runs with one another, since MonoLoc
-and Mist2 never change. If the wide network (`nightB`) ends above `nightA` on the rebel side or below
-it on the Empire side, the small network was the limit; if not, more training time is.
+and Mist2 never change. The `R vs E` jumps at 480 minutes are the resumed runs starting again from
+fresh snapshots of their own opponent, not a change in play.
+
+**What the 11 hours said.** The rebels went from +9.6 against MonoLoc to about +17, winning 98% of
+games. Against the Monolith, which is never in the training mix, they did not improve: the margin
+swings between about 0 and +13 from one evaluation to the next, as the run above shows. The Empire moved
+far less: Mist2 went from +0.03 against the shipped Empire to about −0.5, one or two standard errors.
+Width did not decide it: the wide rebels were no better than the narrow ones, and the wide Empire
+only slightly better — enough to ship it, not enough to call width the limit. The Empire's limit
+looks like the few choices MonoLoc leaves the model to make.
+
+The cross-play that chose the shipped pair, 1,000 greedy games each, rebels minus Empire:
+
+| rebels ↓ · Empire → | A | B | previous | MonoLoc |
+|---|---|---|---|---|
+| A | +2.35 | **+0.10** | +4.62 | +17.73 |
+| B | +0.50 | +0.09 | +5.15 | +16.80 |
+| previous | +1.24 | −0.85 | −0.62 | +9.93 |
+| Mist2 | −0.76 | −0.77 | −0.19 | (−0.09) |
+
+Standard errors are 0.08–0.17; Mist2 against MonoLoc is the 200-game reference. A's rebels score more than B's against A's Empire and MonoLoc, level against
+B's, and only a little less against the previous one, so the rebels ship from A. B's Empire gives up less than A's to every rebel, so the Empire ships from B.
