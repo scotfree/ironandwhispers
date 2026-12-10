@@ -33,14 +33,25 @@ def test_every_log_replays_to_the_score_the_server_gave(path):
     assert result.final.scores == result.logged_scores
 
 
+# Which bot played, where it was not the default Glob2 / Mist2. The log does
+# not say: the bot is a game option, and options are not in the notifications.
+BOTS = {
+    # The rebel GPT with the weights of 882d0df. `gpt` means the weights in gpt/weights/ now,
+    # so exporting new ones fails this entry: drop it then, as the game was not played with them.
+    '1014378': {'insurgency': 'gpt'},
+}
+
+
 @pytest.mark.parametrize('path', LOGS, ids=lambda p: p.stem)
 def test_a_bot_turn_in_a_real_game_is_what_the_simulator_bot_would_play(path):
     result = load(path)
     bot_turns = [d for d in result.decisions if d.by_bot]
     if not bot_turns:
         pytest.skip('two people played this one: no bot turn to compare')
+    bots = BOTS.get(path.stem, {})
     for decision in bot_turns:
-        assert same(decision, decision.turn, bot_turn(decision)), (
+        bot = bot_turn(decision, bots.get('empire', 'glob2'), bots.get('insurgency', 'mist2'))
+        assert same(decision, decision.turn, bot), (
             f'R{decision.round} {decision.side.value}: the PHP bot and the simulator bot disagree')
 
 

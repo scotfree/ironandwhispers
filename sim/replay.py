@@ -12,8 +12,9 @@ every Empire turn, what starved and what was marked. A disagreement is a
 the same claim the parity fixtures make, on positions real people reached.
 
 With `--compare`, each turn is also put to the bot for that side — Glob2 for
-the Empire, Mist2 for the rebels, the most advanced of each — and its choice is
-printed beside the one actually made. On the bot's own turns the two must be
+the Empire, Mist2 for the rebels by default, or any other with `--empire-bot` /
+`--insurgency-bot`, `gpt` included — and its choice is printed beside the one
+actually made. On the bot's own turns the two must be
 identical, since both bots are deterministic: that is parity on a real game. On
 a person's turns every difference is a candidate rule for issue #18.
 
@@ -394,9 +395,25 @@ def bot_turn(decision: Decision, empire: str = 'glob2', insurgency: str = 'mist2
     on a bot's own turns needs; name another to ask a candidate instead.
     """
     state = copy.deepcopy(decision.before)
+    name = empire if decision.side is Side.EMPIRE else insurgency
+    if name == GPT:
+        return gpt_bot(decision.side, state.scenario).choose(state)
     if decision.side is Side.EMPIRE:
-        return EMPIRE_BOTS[empire]().choose(state)
-    return INSURGENCY_BOTS[insurgency]().choose(state)
+        return EMPIRE_BOTS[name]().choose(state)
+    return INSURGENCY_BOTS[name]().choose(state)
+
+
+GPT = 'gpt'
+
+
+def gpt_bot(side: Side, scenario: Scenario):
+    """The shipped GPT bot for `side`, as BGA runs it.
+
+    Imported here rather than at the top so the simulator still runs without
+    `gpt/`: nothing else in `sim/` touches it, and only this option needs it.
+    """
+    from gpt.parity import shipped_bot
+    return shipped_bot('empire' if side is Side.EMPIRE else 'rebel', scenario)
 
 
 def describe(decision: Decision, turn) -> str:
@@ -436,8 +453,8 @@ def main() -> None:
     parser.add_argument('logs', nargs='+')
     parser.add_argument('--compare', action='store_true',
                         help='print what the bots would have done at every turn')
-    parser.add_argument('--empire-bot', default='glob2', choices=sorted(EMPIRE_BOTS))
-    parser.add_argument('--insurgency-bot', default='mist2', choices=sorted(INSURGENCY_BOTS))
+    parser.add_argument('--empire-bot', default='glob2', choices=sorted(EMPIRE_BOTS) + [GPT])
+    parser.add_argument('--insurgency-bot', default='mist2', choices=sorted(INSURGENCY_BOTS) + [GPT])
     args = parser.parse_args()
 
     for path in args.logs:

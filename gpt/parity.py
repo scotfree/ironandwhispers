@@ -53,6 +53,16 @@ def load(side: str, scenario):
     return config
 
 
+def shipped_bot(side: str, scenario, rng: random.Random | None = None):
+    """The bot BGA runs for `side` ("rebel" or "empire"): the shipped weights, greedy."""
+    rng = rng or random.Random(0)
+    config = load(side, scenario)
+    if side == "rebel":
+        return GptPolicy(config=config, vocab=rebel_vocabulary(scenario), hand_size=scenario.hand_size,
+                         rng=rng, greedy=True)
+    return ClaimingMonoLoc(EmpireChooser(config, empire_vocabulary(scenario), rng=rng, greedy=True), rng)
+
+
 def describe(state) -> dict:
     return {
         town_id: {
