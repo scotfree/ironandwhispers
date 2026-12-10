@@ -299,6 +299,7 @@ def main() -> None:
                         help="the Empire's starting checkpoint (resumed); default: clone MonoLoc")
     parser.add_argument("--no-claims", dest="claims", action="store_false",
                         help="a new Empire steers only the resolution and the army (sp30's Empire)")
+    parser.add_argument("--empire-n-embd", type=int, default=8, help="width of a newly cloned Empire")
     parser.add_argument("--minutes", type=float, default=30.0)
     parser.add_argument("--games", type=int, default=32, help="games per side per step")
     parser.add_argument("--lr", type=float, default=0.0008)
@@ -327,7 +328,7 @@ def main() -> None:
         empire_model = empire_ck["model"]
         empire_model.setdefault("claims", False)     # checkpoints from before the claims
     else:
-        empire_model = dict(n_embd=8, n_head=2, n_layer=1, seed=0, claims=args.claims)
+        empire_model = dict(n_embd=args.empire_n_embd, n_head=2, n_layer=1, seed=0, claims=args.claims)
 
     rebel = Side_("rebel", rebel_config(scenario, **rebel_model), rebel_ck["weights"], args.lr, rebel_ck)
     e_config = empire_config(scenario, **empire_model)
