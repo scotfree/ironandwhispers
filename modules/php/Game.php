@@ -23,12 +23,6 @@ use Bga\Games\IronAndWhispers\States\NextTurn;
 
 class Game extends \Bga\GameFramework\Table
 {
-    /**
-     * Which scenario the game runs. Fixed for now; the parameters that matter
-     * live in scenarios/baseline.json and are shared with the simulator, so
-     * retuning does not mean touching PHP.
-     */
-    public const SCENARIO_ID = 'baseline';
 
     /** Game option ids, matching gameoptions.jsonc. */
     public const OPT_SIDE_ASSIGNMENT = 100;
@@ -101,6 +95,21 @@ class Game extends \Bga\GameFramework\Table
     public const REBELS_HOLD_OFF = 0;
     public const REBELS_HOLD_ON = 1;
 
+    /**
+     * Which map the table plays, as the scenario that puts it on the board.
+     * Each map has its own scenario, because the Empire's starting garrison
+     * names locations on it; the parameters that matter live in scenarios/
+     * and are shared with the simulator, so retuning does not mean touching
+     * PHP. Absent — a table from before the option — it is Twelve Towns.
+     */
+    public const OPT_MAP = 106;
+    public const MAP_TWELVE_TOWNS = 0;
+    public const MAP_TWO_VALLEYS = 1;
+    public const SCENARIO_FOR_MAP = [
+        self::MAP_TWELVE_TOWNS => 'baseline',
+        self::MAP_TWO_VALLEYS => 'twovalleys',
+    ];
+
     /** Global variable names. */
     public const G_TO_MOVE = 'to_move';
     public const G_ROUND = 'round';
@@ -126,7 +135,8 @@ class Game extends \Bga\GameFramework\Table
      */
     public const BOT_PLAYER_ID = 0;
 
-    public readonly Scenario $scenario;
+    /** Loaded on first use by scenario(), never in the constructor: see there. */
+    private ?Scenario $scenario = null;
     public readonly Board $board;
 
     /** @var array<int, string>|null player id => side, cached per request */
@@ -136,8 +146,31 @@ class Game extends \Bga\GameFramework\Table
     {
         parent::__construct();
 
-        $this->scenario = Scenario::load(self::SCENARIO_ID);
-        $this->board = new Board($this, $this->scenario);
+        $this->board = new Board($this);
+    }
+
+    /**
+     * The scenario this table plays, chosen by game option 106.
+     *
+     * Loaded on first use rather than in the constructor, because the
+     * constructor is too early to read a table option: BGA's Table reference
+     * says only initTable "has initialized state of the table so it can access
+     * db", and table options live in the database. initTable will not do
+     * either — it is not called before the arg* methods, which need the map.
+     * The test stub has the same shape for its own reason: newGame() sets the
+     * options after `new Game()`. Loading on the first call, from whatever
+     * entry point the framework used, is the one place both are true.
+     */
+    public function scenario(): Scenario
+    {
+        if ($this->scenario === null) {
+            $option = (int) ($this->bga->tableOptions->get(self::OPT_MAP) ?? self::MAP_TWELVE_TOWNS);
+            if (!isset(self::SCENARIO_FOR_MAP[$option])) {
+                throw new \RuntimeException("game option " . self::OPT_MAP . ": no map {$option}");
+            }
+            $this->scenario = Scenario::load(self::SCENARIO_FOR_MAP[$option]);
+        }
+        return $this->scenario;
     }
 
     // -- sides --------------------------------------------------------------
@@ -275,7 +308,7 @@ class Game extends \Bga\GameFramework\Table
     /** The table statistics recorder. See Stats and stats.jsonc. */
     public function stats(): Stats
     {
-        return new Stats($this->bga->tableStats, $this->scenario);
+        return new Stats($this->bga->tableStats, $this->scenario());
     }
 
     public function scoreForSide(string $side): int
@@ -300,7 +333,7 @@ class Game extends \Bga\GameFramework\Table
     /** The tie-breaker for one side: see Rules::tiebreak. */
     public function tiebreakFor(string $side): array
     {
-        return Rules::tiebreak($this->board->towns(), $side, $this->scenario->unitPresence());
+        return Rules::tiebreak($this->board->towns(), $side, $this->scenario()->unitPresence());
     }
 
     public function levelOnPoints(): bool
@@ -414,7 +447,7 @@ class Game extends \Bga\GameFramework\Table
      */
     public function getGameProgression(): int
     {
-        $turns = $this->scenario->turns();
+        $turns = $this->scenario()->turns();
         $deck = $turns > 0 ? ($this->round() - 1) / $turns : 0;
 
         $towns = $this->board->towns();
@@ -471,9 +504,9 @@ class Game extends \Bga\GameFramework\Table
         $outcome = Rules::resolveTown(
             $towns,
             $townId,
-            $this->scenario->unitPresence(),
-            $this->scenario->empireWinsTies,
-            $this->scoresLocations() ? (int) $this->scenario->towns[$townId]['value'] : 0,
+            $this->scenario()->unitPresence(),
+            $this->scenario()->empireWinsTies,
+            $this->scoresLocations() ? (int) $this->scenario()->towns[$townId]['value'] : 0,
         );
 
         $this->board->markResolved($townId, $outcome);
@@ -655,7 +688,7 @@ class Game extends \Bga\GameFramework\Table
         $delta = [];
 
         try {
-            Rules::validateProduction($towns, $produce, $this->scenario->productionCost);
+            Rules::validateProduction($towns, $produce, $this->scenario()->productionCost);
         } catch (IllegalMove $e) {
             throw new UserException($e->getMessage());
         }
@@ -684,7 +717,7 @@ class Game extends \Bga\GameFramework\Table
         $disband = array_map('intval', $disband);
         if ($chooseLosses) {
             try {
-                Rules::validateDisband($towns, $this->scenario->supplyPerTroop, $disband);
+                Rules::validateDisband($towns, $this->scenario()->supplyPerTroop, $disband);
             } catch (IllegalMove $e) {
                 throw new UserException($e->getMessage());
             }
@@ -777,7 +810,7 @@ class Game extends \Bga\GameFramework\Table
     private function applyAttrition(array $disband): array
     {
         $towns = $this->board->towns();
-        $plan = Rules::attritionPlan($towns, $this->scenario->supplyPerTroop, $disband);
+        $plan = Rules::attritionPlan($towns, $this->scenario()->supplyPerTroop, $disband);
 
         // Only networks already carrying a warning lose anybody. One that has
         // just gone short is marked below instead.
@@ -809,7 +842,7 @@ class Game extends \Bga\GameFramework\Table
         // good is cleared, which is what makes repairing the line pay.
         $forecast = Rules::attritionPlan(
             $this->board->towns(),
-            $this->scenario->supplyPerTroop,
+            $this->scenario()->supplyPerTroop,
             $disband,
         );
         $this->board->setStarving($forecast);
@@ -825,7 +858,7 @@ class Game extends \Bga\GameFramework\Table
     private function reportStarvation(array $losses): void
     {
         $starved = array_sum($losses);
-        $points = $starved * $this->scenario->unitPresence();
+        $points = $starved * $this->scenario()->unitPresence();
         $insurgencyId = $this->playerIdForSide(Rules::INSURGENCY);
         $this->addScore($insurgencyId, $points);
 
@@ -862,7 +895,7 @@ class Game extends \Bga\GameFramework\Table
      */
     private function empireLooks(array $towns, array $arrivals, int $actorId): int
     {
-        $looks = Rules::peekPlan($towns, $arrivals, $this->scenario->unitPeek());
+        $looks = Rules::peekPlan($towns, $arrivals, $this->scenario()->unitPeek());
         if (!$looks) {
             return 0;
         }
@@ -913,7 +946,7 @@ class Game extends \Bga\GameFramework\Table
 
     public function townLabel(string $townId): string
     {
-        return $this->scenario->towns[$townId]['label'] ?? $townId;
+        return $this->scenario()->towns[$townId]['label'] ?? $townId;
     }
 
     /** @param string[] $townIds */
@@ -998,18 +1031,18 @@ class Game extends \Bga\GameFramework\Table
         if ($side === Rules::INSURGENCY) {
             $hand = $this->board->hand();
             return match ($insurgencyBot) {
-                self::REBEL_HEURISTIC => Bots::insurgencyTurn($this->scenario, $towns, $hand),
-                self::REBEL_MIST2 => Bots::mist2InsurgencyTurn($this->scenario, $towns, $hand),
-                default => Bots::mistInsurgencyTurn($this->scenario, $towns, $hand),
+                self::REBEL_HEURISTIC => Bots::insurgencyTurn($this->scenario(), $towns, $hand),
+                self::REBEL_MIST2 => Bots::mist2InsurgencyTurn($this->scenario(), $towns, $hand),
+                default => Bots::mistInsurgencyTurn($this->scenario(), $towns, $hand),
             };
         }
 
         return match ($empireBot) {
-            self::BOT_HEURISTIC => Bots::empireTurn($this->scenario, $towns),
-            self::BOT_GLOB2 => Bots::glob2EmpireTurn($this->scenario, $towns),
-            self::BOT_MONOLITH => Bots::monolithEmpireTurn($this->scenario, $towns),
-            self::BOT_MONOLOC => Bots::monolocEmpireTurn($this->scenario, $towns),
-            default => Bots::globEmpireTurn($this->scenario, $towns),
+            self::BOT_HEURISTIC => Bots::empireTurn($this->scenario(), $towns),
+            self::BOT_GLOB2 => Bots::glob2EmpireTurn($this->scenario(), $towns),
+            self::BOT_MONOLITH => Bots::monolithEmpireTurn($this->scenario(), $towns),
+            self::BOT_MONOLOC => Bots::monolocEmpireTurn($this->scenario(), $towns),
+            default => Bots::globEmpireTurn($this->scenario(), $towns),
         };
     }
 
@@ -1035,7 +1068,7 @@ class Game extends \Bga\GameFramework\Table
     {
         $option = $this->bga->tableOptions->get(self::OPT_LOCATION_VALUE);
         if ($option === null) {
-            return $this->scenario->locationValue;
+            return $this->scenario()->locationValue;
         }
         return (int) $option === self::LOCATION_VALUE_ON;
     }
@@ -1045,7 +1078,7 @@ class Game extends \Bga\GameFramework\Table
     {
         $option = $this->bga->tableOptions->get(self::OPT_REBELS_HOLD);
         if ($option === null) {
-            return $this->scenario->rebelsHoldCards;
+            return $this->scenario()->rebelsHoldCards;
         }
         return (int) $option === self::REBELS_HOLD_ON;
     }
@@ -1073,7 +1106,7 @@ class Game extends \Bga\GameFramework\Table
     protected function getAllDatas(int $currentPlayerId): array
     {
         $result = View::forSide(
-            scenario: $this->scenario,
+            scenario: $this->scenario(),
             towns: $this->board->towns(),
             hand: $this->board->hand(),
             deckCount: $this->board->deckCount(),
@@ -1136,7 +1169,7 @@ class Game extends \Bga\GameFramework\Table
 
         $this->board->setup();
 
-        $this->setToMove($this->scenario->firstPlayer);
+        $this->setToMove($this->scenario()->firstPlayer);
         $this->bga->globals->set(self::G_ROUND, 1);
         $this->bga->globals->set(self::G_END_OFFERED_EMPIRE, 0);
         $this->bga->globals->set(self::G_END_OFFERED_INSURGENCY, 0);

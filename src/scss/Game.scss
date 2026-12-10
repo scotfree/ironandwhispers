@@ -48,11 +48,13 @@ $presence: #f2c230;
 $ink: #2b2b2b;
 
 // $paper is the panels either side of the board — the clock, the staging area.
-// The board itself is a quarter-tone grey, so the towns and the roads sit on
-// something neutral and read as drawn objects on a surface rather than as
-// pieces of one beige field.
+// The board itself is a quarter-tone grey: the table the tiles lie on, so an
+// empty cell in a map's grid reads as bare table rather than a missing tile.
+// $tile is the ground of a location, a shade lighter than $paper so the tiles
+// stand off the table without looking like one more side panel.
 $paper: #efe7d7;
 $board: #e6e6e8;
+$tile: #f6f1e6;
 
 #iaw-table {
     display: flex;
@@ -97,8 +99,7 @@ $board: #e6e6e8;
     text-align: right;
 }
 
-// Marches are drawn above the town boxes so they can reach into the town they
-// arrive in; the roads stay underneath, where they belong.
+// Marches are drawn above the tiles, across the edges they share.
 #iaw-arrows {
     position: absolute;
     inset: 0;
@@ -106,37 +107,35 @@ $board: #e6e6e8;
     z-index: 2;
 }
 
-#iaw-roads {
+// One filter on the whole set of tiles rather than one per tile: they are a
+// single layer lying on the table and cast a single shadow, so the joins
+// between touching tiles stay flat and only the outline of the board lifts.
+#iaw-tiles {
     position: absolute;
     inset: 0;
-    pointer-events: none;
-
-    line {
-        stroke: color.adjust($board, $lightness: -32%);
-        stroke-width: 5;
-        stroke-linecap: round;
-    }
-
-    // One filter on the group rather than one per line: the roads are a single
-    // layer lying on the board, and they should cast a single shadow.
-    #iaw-roads-edges {
-        filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.3));
-    }
+    filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.35));
 }
 
-// A fixed size, whatever the town is holding. The box is drawn by the SVG
-// frame behind the contents rather than by a border, so the two colours a town
-// can take are the frame's fill and stroke.
+// A square tile, a fixed size whatever the town is holding (TILE in
+// BoardView.ts). The silhouette is drawn at the top in its own 120x104
+// proportions; the tile's ground shows round its roof and in the strip under
+// it. The frame's fill and stroke say who holds the town; the ground says
+// whether the Empire's supply network runs through it.
 .iaw-town {
     position: absolute;
-    transform: translate(-50%, -50%);
     width: 120px;
-    height: 104px;
+    height: 120px;
     box-sizing: border-box;
+    background: $tile;
+    // The seam between two touching tiles: a hairline, so adjacency reads as
+    // two tiles butted together rather than as two boxes with a gap.
+    box-shadow: inset 0 0 0 1px color.adjust($tile, $lightness: -22%);
 
     // Everything sits below the shoulder of the silhouette — the line the roof
-    // stands on, at y = 26 of 104 in both files. Move it there and here.
-    padding: 28px 8px 4px;
+    // stands on, at y = 26 of 104 in both files. Move it there and here. The
+    // bottom padding keeps the contents inside the silhouette, clear of the
+    // 16px strip under it.
+    padding: 28px 8px 20px;
     overflow: hidden;
 
     // Black, matching the stroke in the SVG files themselves, so editing the
@@ -149,24 +148,47 @@ $board: #e6e6e8;
     line-height: 1.3;
     cursor: default;
 
-    // Traces the silhouette, not the box: the box paints nothing of its own, so
-    // the filter sees only the frame and the text.
-    filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35));
+    // The Empire's supply network, on the ground of the tile: every occupied
+    // tile is tinted, and BoardView.updateNetworks marks which of its edges
+    // face out of the network (net-n/e/s/w), so a purple line runs round each
+    // network and not across the joins inside it. One outlined region is one
+    // army; a cut line shows as the outline closing across the gap.
+    &.in-network {
+        background: color.mix($empire, $tile, 20%);
+    }
+
+    &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        pointer-events: none;
+        border: 0 solid $empire;
+    }
+
+    &.net-n::after { border-top-width: 3px; }
+    &.net-e::after { border-right-width: 3px; }
+    &.net-s::after { border-bottom-width: 3px; }
+    &.net-w::after { border-left-width: 3px; }
+
+    // A network over its ceiling is outlined in red: starving this turn, or
+    // going under notice. While the Empire stages a turn this follows the
+    // staging, so a march that repairs a line turns the outline back purple.
+    &.net-short::after { border-color: #c0392b; }
 
     // Loud on purpose. On the Empire's first turn exactly one town is a legal
     // target, and a subtle highlight among twelve reads as "nothing to do" —
     // the build step in particular was hard to read as a set of choices.
     //
-    // Filters chain, so the glow goes on top of the shadow rather than
-    // replacing it. Repeating the same glow is what makes it solid rather than
-    // merely wide: one pass at this radius is nearly transparent at the edge.
+    // A thick ring drawn *inside* the tile rather than a glow round it: tiles
+    // touch now, and a glow would spill onto the neighbours and say they were
+    // choices too.
     &.selectable {
         --art-fill: #{color.mix($ui, #fff, 18%)};
         --art-stroke: #{$ui};
         cursor: pointer;
-        filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35))
-                drop-shadow(0 0 9px rgba(10, 132, 255, 0.95))
-                drop-shadow(0 0 9px rgba(10, 132, 255, 0.8));
+        outline: 4px solid rgba(10, 132, 255, 0.9);
+        outline-offset: -4px;
     }
 
     // Where a starvation loss may be taken from. Red, not the blue of every
@@ -175,23 +197,21 @@ $board: #e6e6e8;
         --art-fill: #{color.mix(#d8443c, #fff, 18%)};
         --art-stroke: #a01b13;
         cursor: pointer;
-        filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35))
-                drop-shadow(0 0 9px rgba(216, 68, 60, 0.95))
-                drop-shadow(0 0 9px rgba(216, 68, 60, 0.8));
+        outline: 4px solid rgba(216, 68, 60, 0.95);
+        outline-offset: -4px;
     }
 
     // The one you have picked, distinct from the ones you could pick.
     &.selected {
         --art-fill: #{color.mix($ui, #fff, 34%)};
         --art-stroke: #{color.adjust($ui, $lightness: -15%)};
-        filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35))
-                drop-shadow(0 0 15px rgba(10, 132, 255, 1))
-                drop-shadow(0 0 9px rgba(10, 132, 255, 0.9));
+        outline: 6px solid color.adjust($ui, $lightness: -15%);
+        outline-offset: -6px;
     }
 
-    // A town that has already been fought over is out of the game. It used to
-    // be faded to say so, which let the roads show through it; the winner's
-    // colour already says it, so the fade is not needed.
+    // A town that has already been fought over is out of the game. The
+    // winner's colour on the silhouette says so; the ground is left alone,
+    // because it belongs to the supply network, which can still run through.
 
     &.empire-held {
         --art-fill: #{color.mix($empire, #fff, 32%)};
@@ -203,26 +223,38 @@ $board: #e6e6e8;
         --art-stroke: #{$insurgency};
     }
 
-    // Hovering an entry in the army list lights that network's towns. Last in
+    // Hovering an entry in the army list lights that network's tiles. Last in
     // the block on purpose: it outranks the blue of a selectable town for as
     // long as the pointer is in the side column, which is exactly when nobody
-    // is clicking towns. It borrows the glow the blue states use rather than
-    // inventing a second visual language for "this one".
+    // is clicking towns. The tiles are already tinted and outlined as a
+    // network, so this deepens the ground and thickens the network's own
+    // outline rather than ringing each tile, which would draw lines across the
+    // joins the outline exists to leave out.
     &.army-hover {
         --art-fill: #{color.mix($empire, #fff, 30%)};
         --art-stroke: #{$empire};
-        filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35))
-                drop-shadow(0 0 9px rgba(107, 63, 160, 0.95))
-                drop-shadow(0 0 9px rgba(107, 63, 160, 0.8));
+        background: color.mix($empire, $tile, 45%);
+
+        &::after { border-color: color.adjust($empire, $lightness: -10%); }
+        &.net-n::after { border-top-width: 6px; }
+        &.net-e::after { border-right-width: 6px; }
+        &.net-s::after { border-bottom-width: 6px; }
+        &.net-w::after { border-left-width: 6px; }
     }
 }
 
-// The silhouette, behind everything the town displays.
+// The silhouette, behind everything the town displays: the top 104px of the
+// tile, at the drawing's own proportions. Its shadow traces the building, so it
+// reads as drawn on the tile rather than cut out of it.
 .iaw-town-frame {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 120px;
+    height: 104px;
     pointer-events: none;
     z-index: 0;
+    filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.25));
 
     svg {
         display: block;
@@ -240,10 +272,30 @@ $board: #e6e6e8;
     }
 }
 
-// Everything that is not the frame sits on top of it.
+// Everything that is not the frame sits on top of it, and under the network
+// outline (z-index 2, on ::after).
 .iaw-town > *:not(.iaw-town-frame) {
     position: relative;
     z-index: 1;
+}
+
+// The location's own supply in the tile's top-left corner, where a printed tile
+// would carry it: small, plain, and there whoever holds the place. It sits over
+// the silhouette's roofline, outside the 28px of padding the contents start
+// below, so it costs the body nothing. Qualified by .iaw-town to outrank the
+// rule that makes every child of a tile position: relative.
+.iaw-town > .iaw-town-supply {
+    position: absolute;
+    top: 3px;
+    left: 5px;
+    z-index: 3;
+    font: bold 11px/1 sans-serif;
+    color: $ink;
+
+    &.denied {
+        color: #999;
+        text-decoration: line-through;
+    }
 }
 
 .iaw-town-name {
@@ -439,10 +491,8 @@ $board: #e6e6e8;
 .iaw-town.resolving {
     --art-fill: #{color.mix(#d8443c, #fff, 30%)};
     --art-stroke: #a01b13;
-    filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35))
-            drop-shadow(0 0 12px rgba(216, 68, 60, 1))
-            drop-shadow(0 0 20px rgba(216, 68, 60, 0.9));
-    z-index: 3;
+    outline: 6px solid #d8443c;
+    outline-offset: -6px;
 }
 
 // The face-down stack and whatever is being staged onto it, on one line.
@@ -475,9 +525,8 @@ $board: #e6e6e8;
     pointer-events: none;
 }
 
-// Straddling the bottom edge of the town box: inside enough to belong to the
-// town, on the boundary enough to read as arriving. Clear of the bottom row,
-// which carries the face-up stack and the supply contribution.
+// Straddling the foot of the silhouette, in the strip of tile under it: inside
+// enough to belong to the town, on the boundary enough to read as arriving.
 .iaw-town-overlay {
     position: absolute;
     transform: translate(-50%, -50%);
@@ -487,20 +536,69 @@ $board: #e6e6e8;
     pointer-events: none;
     z-index: 2;
 
-    // Only what is being placed right now pulses. Last turn's cards are
-    // history and should sit still.
+    // What is being placed right now pulses gently. Last turn's cards pulse
+    // hard, but only until the player does something — see .attention below.
     &:not(.ghost) .iaw-chip {
         animation: iaw-chip-pulse 1.5s ease-in-out infinite;
     }
 
-    &.ghost {
+    // Faded, so they read as last turn's. The built pawn is faded less and
+    // keeps its purple: greyed, it stopped saying whose troop it was.
+    &.ghost .iaw-chip {
         opacity: 0.55;
         filter: grayscale(0.5);
+    }
+
+    &.ghost .iaw-chip.iaw-chip-pawn {
+        opacity: 0.8;
+        filter: none;
     }
 }
 
 @keyframes iaw-chip-pulse {
     50% { transform: translateY(-2px) scale(1.1); }
+}
+
+// A troop the opponent built last turn: the Empire's pawn at a chip's size,
+// faded with the cards it sits among.
+.iaw-chip.iaw-chip-pawn {
+    border: 0;
+    background: none;
+    box-shadow: none;
+    padding: 0;
+
+    // Raised so it straddles the silhouette's foot the way the cards do: the
+    // pawn's weight is at its base, so centred in the same box it sat low.
+    position: relative;
+    top: -6px;
+
+    // The pawn file is drawn in the white/black convention and takes its
+    // colours from these, as .iaw-pawn does on the board.
+    --art-fill: #{$empire};
+    --art-stroke: #{color.adjust($empire, $lightness: -25%)};
+
+    svg {
+        width: 14px;
+        height: 19px;
+    }
+}
+
+// The opponent's last turn, pulsing to twice its size and back until the
+// player clicks or types anything (Game.callAttention). Each mark scales about
+// its own centre, so an arrow grows along the edge it crosses rather than
+// drifting off it.
+#iaw-board.attention {
+    .iaw-town-overlay.ghost > *,
+    #iaw-ghost-arrows .iaw-move-arrow,
+    #iaw-ghost-arrows .iaw-move-count {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: iaw-attention 1.2s ease-in-out infinite;
+    }
+}
+
+@keyframes iaw-attention {
+    50% { transform: scale(2); }
 }
 
 // The overlay layer ignores the mouse, but each chip takes it back so it can
@@ -600,6 +698,34 @@ $board: #e6e6e8;
     font-weight: normal;
     font-variant-numeric: tabular-nums;
     opacity: 0.9;
+}
+
+// The deck's make-up and what of it is face up, under the band: a count, then
+// the presence disc it is a count of, so "36 x (1)" reads as thirty-six cards
+// worth one. Two lines rather than one so the two rows line up as a table.
+#iaw-card-counts {
+    display: grid;
+    row-gap: 3px;
+    margin-bottom: 6px;
+    font-size: 12px;
+
+    > div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+}
+
+.iaw-card-counts-label {
+    min-width: 70px;
+    color: #555;
+}
+
+.iaw-card-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    font-weight: bold;
 }
 
 // Numbered explicitly: BGA's reset strips list markers, which is why the turn
@@ -776,21 +902,36 @@ $board: #e6e6e8;
     color: #555;
 }
 
-// Last turn's marches, faded, so they can share the board with this turn's.
+// Last turn's marches: the Empire's purple, but pale, so they say whose troops
+// moved and still read as history rather than a plan. A pale solid colour
+// rather than transparency: on a tinted tile a half-transparent arrow
+// disappears into the ground.
+$ghost-arrow: color.mix($empire, #fff, 50%);
+
 #iaw-ghost-arrows {
     .iaw-move-arrow {
-        stroke: #999;
+        stroke: $ghost-arrow;
         stroke-width: 6;
-        stroke-linecap: round;
-        opacity: 0.5;
     }
 
     .iaw-move-count {
-        fill: #777;
-        font-size: 12px;
-        font-weight: bold;
-        text-anchor: middle;
+        circle {
+            fill: #fff;
+            stroke: $ghost-arrow;
+            stroke-width: 2;
+        }
+
+        text {
+            fill: #555;
+            font-size: 11px;
+            font-weight: bold;
+            text-anchor: middle;
+        }
     }
+}
+
+#iaw-arrowhead-ghost path {
+    fill: $ghost-arrow;
 }
 
 // The most recent thing you did, which is a different signal from everything
@@ -1460,6 +1601,23 @@ $board: #e6e6e8;
 
 // The silhouettes are the real files, drawn in the neutral colours an
 // unheld town uses, so the legend cannot drift from the board.
+// Two touching tiles with the network's tint and outline, as the board draws
+// them: purple ground, a line round the outside and none across the join.
+.iaw-legend-network {
+    display: inline-flex;
+    border: 2px solid $empire;
+
+    span {
+        width: 16px;
+        height: 16px;
+        background: color.mix($empire, $tile, 20%);
+    }
+
+    span + span {
+        box-shadow: inset 1px 0 0 color.adjust($tile, $lightness: -22%);
+    }
+}
+
 .iaw-legend-art {
     display: inline-block;
     width: 34px;
@@ -1485,9 +1643,13 @@ $board: #e6e6e8;
 .iaw-town.drag-over {
     --art-fill: #{color.mix($ui, #fff, 34%)};
     --art-stroke: #{color.adjust($ui, $lightness: -15%)};
-    filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35))
-            drop-shadow(0 0 15px rgba(10, 132, 255, 1))
-            drop-shadow(0 0 9px rgba(10, 132, 255, 0.9));
+    outline: 6px solid color.adjust($ui, $lightness: -15%);
+    outline-offset: -6px;
+}
+
+// A pawn that can be marched is picked up by dragging it.
+.iaw-troops[draggable="true"] {
+    cursor: grab;
 }
 
 .iaw-card.dragging {
@@ -1572,22 +1734,29 @@ $board: #e6e6e8;
     50% { transform: scale(1.3); opacity: 0.65; }
 }
 
-// Marches being staged, drawn along the roads they follow.
+// Marches being staged: a short arrow across the edge the two tiles share,
+// with the count on a token at its tail. A white casing keeps the purple shaft
+// legible on a purple-tinted network tile.
 #iaw-move-arrows {
     .iaw-move-arrow {
         stroke: $empire;
-        stroke-width: 8;
-        stroke-linecap: round;
+        stroke-width: 7;
+        filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
     }
 
     .iaw-move-count {
-        fill: $empire;
-        font-size: 13px;
-        font-weight: bold;
-        text-anchor: middle;
-        paint-order: stroke;
-        stroke: #fff;
-        stroke-width: 3;
+        circle {
+            fill: #fff;
+            stroke: $empire;
+            stroke-width: 2;
+        }
+
+        text {
+            fill: $empire;
+            font-size: 11px;
+            font-weight: bold;
+            text-anchor: middle;
+        }
     }
 }
 
@@ -1628,22 +1797,6 @@ $board: #e6e6e8;
     line-height: 1;
 }
 
-// A road carries supply when the Empire holds both ends, so the red lines are
-// the network: cutting one is meant to be visible from across the room.
-#iaw-roads-edges line.supplied {
-    stroke: $empire;
-    stroke-width: 8;
-}
-
-// The roads inside a hovered army. They are already purple — a supplied road is
-// exactly a road inside some network — so this brightens and thickens rather
-// than recolouring, and says *which* network without dimming the rest of the
-// board.
-#iaw-roads-edges line.army-hover {
-    stroke: color.adjust($empire, $lightness: 14%);
-    stroke-width: 11;
-}
-
 // A town the rebels took: still ground, still passable, but it feeds nothing.
 .iaw-contribution.denied {
     background: none;
@@ -1653,24 +1806,21 @@ $board: #e6e6e8;
 
 /********* narrow screens: swipe between the map and everything else *********/
 
-// The board is 440px wide; the side column beside it makes the game too wide
-// for a phone (issue #17). Squeezing both in shrinks everything past use, so
-// below the width they need side by side, the table becomes two full-width
-// panels in a horizontal scroller — the map, then the column — snapping to
-// each. The map's panel is exactly the board's width and the column's is 30px
-// short of full, so whichever is not in view peeks in from the edge — the
-// column's green or purple band on the right, the board's edge on the left —
-// and says there is something to swipe to. gameinfos' game_interface_width.min
-// (520) leaves room for the board, the gap and the peek.
+// When the board and the side column do not fit side by side, squeezing both
+// shrinks everything past use (issue #17), so the table becomes two panels in a
+// horizontal scroller — the map, then the column — snapping to each. The map's
+// panel is exactly the board's width and the column's is 30px short of full,
+// so whichever is not in view peeks in from the edge — the column's green or
+// purple band on the right, the board's edge on the left — and says there is
+// something to swipe to.
 //
-// A container query on #iaw-shell, not a media query: what matters is the game
-// area BGA gives us, which is not the window — BGA lays a phone out at
-// gameinfos' game_interface_width.min and scales it to fit.
-#iaw-shell {
-    container-type: inline-size;
-}
-
-@container (max-width: 700px) {
+// A class set by Game.watchWidth, not a container query: the width at which
+// the two stop fitting is the board's width plus the column's, and the board's
+// width now depends on the map. A container query's threshold has to be a
+// constant, and it was one — 700px, for the 440px board of the 3x4 map. What
+// is measured is still #iaw-shell, the game area BGA gives us, not the window:
+// BGA lays a phone out at gameinfos' game_interface_width.min and scales it.
+#iaw-shell.iaw-narrow {
     #iaw-table {
         gap: 12px;
         overflow-x: auto;
@@ -1684,15 +1834,28 @@ $board: #e6e6e8;
         scroll-snap-align: start;
     }
 
+    // The last panel can never be scrolled to its start, so it snaps by its
+    // end, leaving the map peeking in from the left instead.
     #iaw-side-area {
         flex: 0 0 calc(100% - 30px);
         min-width: 0;
         max-width: none;
+        scroll-snap-align: end;
+    }
+}
+
+// A wide map on an ordinary screen: the column goes under the board rather
+// than becoming a panel to swipe to (2026-12-05). Set by Game.watchWidth. The
+// column is as wide as the board, so its lines stay a readable length.
+#iaw-shell.iaw-stacked {
+    #iaw-table {
+        flex-direction: column;
     }
 
-    // The last panel can never be scrolled to its start, so it snaps by its
-    // end, leaving the map peeking in from the left instead.
+    // --iaw-board-width is the board's measured width, set by watchWidth.
     #iaw-side-area {
-        scroll-snap-align: end;
+        flex: 0 0 auto;
+        width: var(--iaw-board-width);
+        max-width: none;
     }
 }

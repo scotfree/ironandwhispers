@@ -48,8 +48,22 @@ def load(path):
     return json.loads((ROOT / path).read_text())
 
 
+def load_map(map_id):
+    """The map in the shape this script was written against — a list of towns
+    with x and y, and an edge list — derived from the grid by the simulator's
+    own loader, so there is one implementation of adjacency. The board here is
+    still the quad-fold with roads; square location cards are later work."""
+    sys.path.insert(0, str(ROOT))
+    from sim.config import load_map as sim_load_map
+    raw = load(f"maps/{map_id}.json")
+    game_map = sim_load_map(map_id)
+    by_id = {d['id']: d for d in raw['towns'].values()}
+    towns = [dict(by_id[t.id], x=t.x, y=t.y) for t in game_map.towns]
+    return dict(raw, towns=towns, edges=[list(e) for e in game_map.edges])
+
+
 SCENARIO = load('scenarios/baseline.json')
-MAP = load(f"maps/{SCENARIO['map']}.json")
+MAP = load_map(SCENARIO['map'])
 CARDS = load('data/cards.json')
 
 FONT_CSS = f"""

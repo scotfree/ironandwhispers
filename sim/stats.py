@@ -33,12 +33,18 @@ def definitions() -> dict[str, dict]:
 
 _DEFAULTS = {"int": 0, "float": 0.0, "bool": False}
 
+# The `map` statistic's value for each map: option 106's value on BGA, so
+# statistics can be split by map. modules/php/Stats.php has the same table.
+MAP_NUMBERS = {"grid12": 0, "twovalleys": 1}
+
 
 def setup(state, empire_bot: int = 0, rebels_bot: int = 0) -> None:
     """Every statistic at its starting value. Bots: 0 a person, else option value + 1."""
     state.stats = {name: _DEFAULTS[d["type"]] for name, d in definitions().items()}
     state.stats["empire_bot"] = empire_bot
     state.stats["rebels_bot"] = rebels_bot
+    # -1 for a map built in a test rather than shipped in maps/.
+    state.stats["map"] = MAP_NUMBERS.get(state.scenario.map.id, -1)
     state.stats["location_value"] = bool(state.scenario.location_value)
     state.stats["rebels_hold_cards"] = bool(state.scenario.rebels_hold_cards)
 

@@ -8,8 +8,9 @@
  * -----
  */
 /**
- * The board: towns laid out from the map's coordinates, edges drawn between
- * them, and each town showing what the viewing player is entitled to see.
+ * The board: square tiles laid edge to edge from the map's grid, and each town
+ * showing what the viewing player is entitled to see. Two locations are
+ * adjacent exactly when their tiles touch, so there are no roads to draw.
  *
  * This class only draws. It never decides what is legal and never talks to the
  * server — the state classes do that and tell it what to highlight.
@@ -17,17 +18,41 @@
 
 import { presenceHtml } from "./presence";
 
-const CELL = 150;
-const PADDING = 70;
+/**
+ * A location is a square tile, and tiles touch: adjacency is two tiles sharing
+ * an edge, the way printed tiles lie on a table. The grid comes from the map,
+ * so nothing here may assume three columns, four rows or twelve towns.
+ *
+ * A tile is a fixed size, whatever it is holding. It used to grow as troops,
+ * supply and cards arrived, so the map rearranged itself as the game went on.
+ */
+const TILE = 120;
 
-// A town box is a fixed size, whatever it is holding. It used to grow as
-// troops, supply and cards arrived, so the map rearranged itself as the game
-// went on and no two towns were the same shape.
-const TOWN_WIDTH = 120;
-const TOWN_HEIGHT = 104;
+/**
+ * The silhouette keeps its own 120x104 proportions at the top of the tile
+ * rather than being stretched to a square — img/town.svg and city.svg put the
+ * roof's shoulder at y = 26 of 104, and the tile's padding depends on it. The
+ * 16px left underneath is where arriving agents sit and where a sideways march
+ * crosses into the next tile.
+ */
+const FRAME_HEIGHT = 104;
 
-/** How far a march arrow reaches inside the box of the town it arrives in. */
-const ARROW_OVERLAP = 18;
+/** Table showing round the edge of the tiles. */
+const PADDING = 14;
+
+/**
+ * A march is a short arrow straddling the edge two tiles share, this far
+ * either side of it. Long enough to read as a direction, short enough to stay
+ * off the garrison and the stacks, which are the numbers that matter.
+ */
+const ARROW_HALF = 22;
+
+/**
+ * The arrowhead's length, in board pixels. The shaft stops this short of the
+ * tip and the head is drawn from there, base on the shaft's end: a shaft run
+ * all the way to the point pokes its square end out either side of it.
+ */
+const ARROW_HEAD = 18;
 
 /**
  * Hide the Empire's supply arithmetic inside the town boxes.
@@ -42,6 +67,9 @@ const ARROW_OVERLAP = 18;
  */
 const MINIMAL_TOWNS = true;
 
+/** The drag data type a troop travels in, distinct from a card's text/plain. */
+const TROOP_DRAG_TYPE = 'application/x-iaw-troop';
+
 export class BoardView {
     private towns: Record<string, TownView>;
 
@@ -51,6 +79,22 @@ export class BoardView {
     private stackHandler: (townId: string, faceUp: boolean) => void = () => {};
     private troopHandler: (townId: string) => void = () => {};
     private dropHandler: ((townId: string, cardId: number) => void) | null = null;
+    private troopDropHandler: ((from: string, to: string) => void) | null = null;
+
+    /**
+     * The troops each town will hold once the turn being staged is applied, or
+     * null when nothing is being staged. While it is set, everything about
+     * supply — the networks on the tiles, the army list, who is starving — is
+     * drawn from the board as it *will* stand, so a march that repairs a line
+     * or cuts one shows at once rather than after the turn is sent.
+     */
+    private projection: ((townId: string) => number) | null = null;
+
+    /** Whether a garrison's pawn can be picked up and dragged to a neighbour. */
+    private troopsDraggable = false;
+    private troopDragSource: string | null = null;
+    private troopDragStartHandler: (from: string) => void = () => {};
+    private troopDragEndHandler: () => void = () => {};
 
     /** Called after any redraw, so the panels beside the board can follow. */
     private changeHandler: () => void = () => {};
@@ -82,6 +126,8 @@ export class BoardView {
     /** Cards drawn above a town: staged this turn, or placed on the last one. */
     private overlay: Record<string, OverlayCard[]> = {};
     private overlayGhost = false;
+    /** Town id => troops the opponent built there on their last turn. */
+    private ghostBuilt: Record<string, number> = {};
 
     /**
      * The town resolved most recently. Only it keeps its result line: the
@@ -103,13 +149,21 @@ export class BoardView {
 
     render(): void {
         const definitions = Object.values(this.scenario.towns);
-        const width = Math.max(...definitions.map(t => t.x)) * CELL + PADDING * 2;
-        const height = Math.max(...definitions.map(t => t.y)) * CELL + PADDING * 2;
+        // Sized from the grid the map actually has. An empty cell has no town
+        // and draws nothing: it is bare table, not a missing tile.
+        const columns = Math.max(...definitions.map(t => t.x)) + 1;
+        const rows = Math.max(...definitions.map(t => t.y)) + 1;
+        const width = columns * TILE + PADDING * 2;
+        const height = rows * TILE + PADDING * 2;
 
+        // The tiles share one wrapper so they cast one shadow, as a single
+        // layer lying on the table; a shadow per tile would fall across its
+        // neighbours and draw a seam where there is only a join.
         this.container.innerHTML = `
             <div id="iaw-board" style="width:${width}px;height:${height}px">
-                ${this.edgesSvg(width, height)}
-                ${definitions.map(town => this.townHtml(town)).join('')}
+                <div id="iaw-tiles">
+                    ${definitions.map(town => this.townHtml(town)).join('')}
+                </div>
                 ${this.arrowsSvg(width, height)}
                 <div id="iaw-overlays"></div>
             </div>
@@ -135,8 +189,10 @@ export class BoardView {
                 // Most specific target wins. Opening a card you did not want
                 // costs a dismissal; taking an action you did not want can cost
                 // the whole turn, so the cheap mistake is the one to prefer.
+                // While troops can be marched, the pawn is the thing you pick
+                // up, so a click on it is a click on its town.
                 const troops = target?.closest('.iaw-troops.clickable') as HTMLElement | null;
-                if (troops) {
+                if (troops && !this.troopsDraggable) {
                     event.stopPropagation();
                     this.troopHandler(troops.dataset.troop!);
                     return;
@@ -148,7 +204,31 @@ export class BoardView {
             // Cards can be dragged onto a town as well as clicked into one.
             // Dragging is what people expect of a hand; clicking is what works
             // on a touchscreen, so both are supported.
+            // A troop is dragged by its pawn, one at a time, the way it is
+            // moved on a table. The source rides in its own data type so a
+            // card dragged from the hand is never mistaken for one.
+            element.addEventListener('dragstart', event => {
+                const pawn = (event.target as HTMLElement)?.closest('.iaw-troops') as HTMLElement | null;
+                if (!pawn || !this.troopsDraggable) {
+                    return;
+                }
+                (event as DragEvent).dataTransfer?.setData(TROOP_DRAG_TYPE, pawn.dataset.troop!);
+                this.troopDragSource = pawn.dataset.troop!;
+                this.troopDragStartHandler(pawn.dataset.troop!);
+            });
+            element.addEventListener('dragend', () => {
+                this.troopDragSource = null;
+                this.troopDragEndHandler();
+            });
+
             element.addEventListener('dragover', event => {
+                if (this.troopDragSource !== null) {
+                    if (this.troopDropHandler && element.classList.contains('selectable')) {
+                        event.preventDefault();
+                        element.classList.add('drag-over');
+                    }
+                    return;
+                }
                 if (this.dropHandler && element.classList.contains('selectable')) {
                     event.preventDefault();
                     element.classList.add('drag-over');
@@ -157,6 +237,17 @@ export class BoardView {
             element.addEventListener('dragleave', () => element.classList.remove('drag-over'));
             element.addEventListener('drop', event => {
                 element.classList.remove('drag-over');
+                const from = (event as DragEvent).dataTransfer?.getData(TROOP_DRAG_TYPE);
+                if (from) {
+                    event.preventDefault();
+                    // The drop redraws the source tile, so its dragend fires on
+                    // a node no longer in the page and never reaches us.
+                    this.troopDragSource = null;
+                    if (this.troopDropHandler && element.classList.contains('selectable')) {
+                        this.troopDropHandler(from, town.id);
+                    }
+                    return;
+                }
                 if (!this.dropHandler || !element.classList.contains('selectable')) {
                     return;
                 }
@@ -171,78 +262,33 @@ export class BoardView {
         this.updateAll();
     }
 
-    private edgesSvg(width: number, height: number): string {
-        const lines = this.scenario.edges.map(([a, b]) => {
-            const from = this.scenario.towns[a];
-            const to = this.scenario.towns[b];
-            return `<line id="${this.edgeElementId(a, b)}"
-                          x1="${this.px(from.x)}" y1="${this.px(from.y)}"
-                          x2="${this.px(to.x)}" y2="${this.px(to.y)}" />`;
-        }).join('');
-
-        return `<svg id="iaw-roads" width="${width}" height="${height}">
-            <g id="iaw-roads-edges">${lines}</g>
-        </svg>`;
-    }
-
     /**
-     * Marches are drawn on a layer of their own, *above* the town boxes.
+     * Marches are drawn on a layer of their own, above the tiles.
      *
-     * They used to live inside `#iaw-roads`, which is the first thing in the
-     * board and therefore painted under every town — and a town's frame has an
-     * opaque fill, so an arrow that reached into its target simply disappeared.
-     * Up here it can overlap, which is what makes the head land on the town it
-     * is pointing at.
-     *
-     * The head is sized in `userSpaceOnUse` rather than the default multiples of
-     * stroke width. It was `markerWidth="4"` against `stroke-width: 8`, so it
-     * drew **32px** wide — in a gap between two horizontally adjacent boxes that
-     * is only 150 − 120 − 12 = **18px**. The head was nearly twice the length of
-     * the line, so it spilled back over the source and read as sitting at the
-     * base of the arrow. Absolute units also stop the ghost arrows, at stroke 6,
-     * getting a different head from the live ones for no reason anybody chose.
-     *
-     * It is now 30px, doubled on purpose because 15 read too small. Its base
-     * sits about 12px into the 18px gap and can cover the march count label;
-     * that was accepted as the price of a head you can see.
+     * The heads are sized in `userSpaceOnUse` rather than the default multiples
+     * of stroke width, so the live and the ghost arrows get the same head
+     * whatever their stroke. The ghost head is grey to match its line.
      */
     private arrowsSvg(width: number, height: number): string {
+        const head = (id: string) => `
+            <marker id="${id}" viewBox="0 0 10 10" refX="0" refY="5"
+                    markerUnits="userSpaceOnUse"
+                    markerWidth="${ARROW_HEAD}" markerHeight="${ARROW_HEAD}" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" />
+            </marker>`;
         return `<svg id="iaw-arrows" width="${width}" height="${height}">
-            <defs>
-                <marker id="iaw-arrowhead" viewBox="0 0 10 10" refX="10" refY="5"
-                        markerUnits="userSpaceOnUse"
-                        markerWidth="30" markerHeight="30" orient="auto-start-reverse">
-                    <path d="M 0 0 L 10 5 L 0 10 z" />
-                </marker>
-            </defs>
+            <defs>${head('iaw-arrowhead')}${head('iaw-arrowhead-ghost')}</defs>
             <g id="iaw-ghost-arrows"></g>
             <g id="iaw-move-arrows"></g>
         </svg>`;
     }
 
-    /**
-     * A point on the line between two towns, `air` pixels outside the first
-     * town's box. A negative `air` is *inside* the box, which is how a march
-     * ends up overlapping the town it arrives in.
-     */
-    private boxExit(from: TownDef, to: TownDef, air = 6): { x: number; y: number } {
-        const x = this.px(from.x);
-        const y = this.px(from.y);
-        const dx = this.px(to.x) - x;
-        const dy = this.px(to.y) - y;
-
-        const scale = Math.min(
-            dx === 0 ? Infinity : (TOWN_WIDTH / 2 + air) / Math.abs(dx),
-            dy === 0 ? Infinity : (TOWN_HEIGHT / 2 + air) / Math.abs(dy),
-        );
-        return { x: x + dx * scale, y: y + dy * scale };
-    }
-
     private townHtml(town: TownDef): string {
         return `
             <div id="${this.townElementId(town.id)}" class="iaw-town"
-                 style="left:${this.px(town.x)}px;top:${this.px(town.y)}px">
+                 style="left:${this.tileLeft(town.x)}px;top:${this.tileTop(town.y)}px">
                 <div class="iaw-town-frame">${this.frameSvg(town)}</div>
+                <div class="iaw-town-supply"></div>
                 <div class="iaw-town-name"></div>
                 <div class="iaw-town-result"></div>
                 <div class="iaw-town-body">
@@ -353,16 +399,16 @@ export class BoardView {
         return town.production > 0 ? this.frames.city : this.frames.town;
     }
 
-    private px(coordinate: number): number {
-        return PADDING + coordinate * CELL;
+    private tileLeft(column: number): number {
+        return PADDING + column * TILE;
+    }
+
+    private tileTop(row: number): number {
+        return PADDING + row * TILE;
     }
 
     private townElementId(townId: string): string {
         return `iaw-town-${townId}`;
-    }
-
-    private edgeElementId(a: string, b: string): string {
-        return `iaw-edge-${a}-${b}`;
     }
 
     /**
@@ -371,7 +417,7 @@ export class BoardView {
      * linked if the map links them. Computing it here keeps it correct after any
      * notification without anything having to be kept in step.
      */
-    networks(troopsIn: (townId: string) => number = id => this.towns[id].troops): string[][] {
+    networks(troopsIn: (townId: string) => number = id => this.troopsNow(id)): string[][] {
         const occupied = new Set(
             Object.keys(this.towns).filter(id => troopsIn(id) > 0),
         );
@@ -424,7 +470,56 @@ export class BoardView {
      */
     armyStarving(townId: string): number {
         const network = this.networks().find(n => n.includes(townId));
-        return network ? network.reduce((total, id) => total + (this.towns[id].starving ?? 0), 0) : 0;
+        return network ? this.supplyState(network).starving : 0;
+    }
+
+    /** Troops in a town now: as staged, while a turn is being staged. */
+    troopsNow(townId: string): number {
+        return this.projection ? this.projection(townId) : this.towns[townId].troops;
+    }
+
+    isProjecting(): boolean {
+        return this.projection !== null;
+    }
+
+    /**
+     * Show supply against the board as a turn being staged will leave it, or
+     * pass null to go back to the board as it stands.
+     */
+    setProjection(troopsIn: ((townId: string) => number) | null): void {
+        this.projection = troopsIn;
+        this.updateAll();
+    }
+
+    /**
+     * What a network's supply means for it: how far over its ceiling it is,
+     * how many troops will starve, and whether it is only now going short.
+     *
+     * Without a projection this is the server's forecast, the marks it left on
+     * the towns at the end of the Empire's last turn. With one it is worked out
+     * here the way the engine will work it out when the turn is sent
+     * (`required_losses` and `_attrition` in sim/engine.py): a network carrying
+     * a mark in any of its towns that is still over its ceiling loses the
+     * excess at the end of this turn; one that is over without a mark is put
+     * under notice instead; one that is under its ceiling is clear, mark or no
+     * mark, because the mark is a forecast rather than a reservation.
+     */
+    supplyState(network: string[]): { over: number; starving: number; goingShort: number } {
+        const supply = network.reduce((total, id) => total + this.supplyOf(id), 0);
+        const ceiling = Math.floor(supply / this.scenario.supplyPerTroop);
+        const over = network.reduce((total, id) => total + this.troopsNow(id), 0) - ceiling;
+
+        if (!this.projection) {
+            const marked = network.reduce((total, id) => total + (this.towns[id].starving ?? 0), 0);
+            return { over, starving: marked, goingShort: 0 };
+        }
+
+        const warned = network.some(id => this.towns[id].starving > 0);
+        return {
+            over,
+            starving: warned && over > 0 ? over : 0,
+            goingShort: !warned && over > 0 ? over : 0,
+        };
     }
 
     /** @param losses town id => troops chosen to starve there this turn */
@@ -454,7 +549,7 @@ export class BoardView {
      */
     networkOf(
         townId: string,
-        troopsIn: (id: string) => number = id => this.towns[id].troops,
+        troopsIn: (id: string) => number = id => this.troopsNow(id),
     ): { towns: string[]; ceiling: number; troops: number } | null {
         const network = this.networks(troopsIn).find(n => n.includes(townId));
         if (!network) {
@@ -477,7 +572,7 @@ export class BoardView {
      * the end of the next one, so the two say very different things to a player.
      */
     overSupplied(
-        troopsIn: (id: string) => number = id => this.towns[id].troops,
+        troopsIn: (id: string) => number = id => this.troopsNow(id),
     ): { towns: string[]; over: number; warned: boolean }[] {
         return this.networks(troopsIn)
             .map(network => {
@@ -509,20 +604,55 @@ export class BoardView {
 
     updateAll(): void {
         Object.keys(this.towns).forEach(townId => this.updateTown(townId));
-        this.updateRoads();
+        this.updateNetworks();
     }
 
     /**
-     * Colour the roads that carry supply. An edge is live when the Empire holds
-     * both ends, which is exactly when it joins two towns of one network — so
-     * the red lines *are* the network, and cutting one is visible.
+     * Draw the Empire's supply networks on the tiles themselves.
+     *
+     * The roads used to carry this — a road was purple when the Empire held
+     * both ends — and with the roads gone it falls to the ground of the tile:
+     * every occupied tile is tinted, and a purple line runs round the outside
+     * of each network but not across the joins inside it. Two occupied tiles
+     * that touch are by definition one network, so a region of tint with one
+     * outline round it *is* one army, and a cut line shows as the outline
+     * closing across the gap.
      */
-    private updateRoads(): void {
-        this.scenario.edges.forEach(([a, b]) => {
-            const line = document.getElementById(this.edgeElementId(a, b));
-            const live = this.towns[a]?.troops > 0 && this.towns[b]?.troops > 0;
-            line?.classList.toggle('supplied', live);
+    private updateNetworks(): void {
+        // A network over its ceiling is outlined in red rather than purple,
+        // whether it is starving this turn or only going short: either way the
+        // outline is where a player looks to see which army is in trouble.
+        const shortTowns = new Set(this.overSupplied().flatMap(network => network.towns));
+
+        Object.values(this.scenario.towns).forEach(town => {
+            const element = document.getElementById(this.townElementId(town.id));
+            if (!element) {
+                return;
+            }
+            const occupied = this.towns[town.id] !== undefined && this.troopsNow(town.id) > 0;
+            element.classList.toggle('in-network', occupied);
+            element.classList.toggle('net-short', occupied && shortTowns.has(town.id));
+
+            // An edge is outer when the tile across it is not in the network:
+            // empty table, the board's edge, or a tile with no troops.
+            const sides: [string, number, number][] = [
+                ['net-n', 0, -1], ['net-e', 1, 0], ['net-s', 0, 1], ['net-w', -1, 0],
+            ];
+            sides.forEach(([name, dx, dy]) => {
+                const across = this.townAt(town.x + dx, town.y + dy);
+                const joined = across !== null
+                    && town.neighbors.includes(across)
+                    && this.towns[across] !== undefined
+                    && this.troopsNow(across) > 0;
+                element.classList.toggle(name, occupied && !joined);
+            });
         });
+    }
+
+    /** The town on a grid cell, or null for an empty cell or off the board. */
+    private townAt(x: number, y: number): string | null {
+        const found = Object.values(this.scenario.towns).find(town => town.x === x && town.y === y);
+        return found ? found.id : null;
     }
 
     updateTown(townId: string): void {
@@ -552,6 +682,16 @@ export class BoardView {
         // The pop-up says it once, and in a turn-based game you often arrive
         // after it played — the same argument that made the opponent's last turn
         // persistent instead of animated.
+        // The location's own supply, small in the corner, as it would be
+        // printed on a tile: a property of the place, shown whether or not
+        // anybody holds it. Nothing once the rebels have won it.
+        const supply = element.querySelector('.iaw-town-supply') as HTMLElement;
+        supply.textContent = String(this.supplyOf(townId));
+        supply.classList.toggle('denied', denied);
+        supply.title = denied
+            ? _('Taken by the Rebels: supplies the Empire nothing')
+            : _('Supply this location gives the Empire');
+
         const result = element.querySelector('.iaw-town-result') as HTMLElement;
         result.innerHTML = this.resultHtml(townId, town);
 
@@ -624,8 +764,9 @@ export class BoardView {
             ? `<span class="iaw-troops-doomed" title="${_('Chosen to starve this turn')}">&minus;${losing}</span>`
             : '';
 
+        const draggable = this.troopsDraggable && this.troopsNow(townId) > 0;
         return `<div class="iaw-troops clickable${compact}${underNotice ? ' starving' : ''}"
-                 data-troop="${townId}"
+                 data-troop="${townId}"${draggable ? ' draggable="true"' : ''}
                  >${pawn}<span class="iaw-garrison-row">${this.garrisonHtml(town.troops)}<span
                  class="iaw-troop-marks">${change}${raising}${doomed}</span></span></div>`;
     }
@@ -781,15 +922,16 @@ export class BoardView {
      */
     armies(): ArmyView[] {
         return this.networks().map(towns => {
-            const most = Math.max(...towns.map(id => this.towns[id].troops));
-            const tied = towns.filter(id => this.towns[id].troops === most).sort();
+            const most = Math.max(...towns.map(id => this.troopsNow(id)));
+            const tied = towns.filter(id => this.troopsNow(id) === most).sort();
             const seed = [...towns].sort().join('|');
             let hash = 0;
             for (let i = 0; i < seed.length; i++) {
                 hash = (hash * 31 + seed.charCodeAt(i)) | 0;
             }
 
-            const troops = towns.reduce((total, id) => total + this.towns[id].troops, 0);
+            const troops = towns.reduce((total, id) => total + this.troopsNow(id), 0);
+            const state = this.supplyState(towns);
             const supply = towns.reduce((total, id) => total + this.supplyOf(id), 0);
 
             return {
@@ -799,22 +941,20 @@ export class BoardView {
                 supplyUsed: troops * this.scenario.supplyPerTroop,
                 supplyAvailable: supply,
                 supplyTowns: towns.filter(id => this.supplyOf(id) > 0).length,
-                starving: towns.reduce((total, id) => total + (this.towns[id].starving ?? 0), 0),
+                starving: state.starving,
+                goingShort: state.goingShort,
             };
         });
     }
 
     /**
-     * Light up one supply network on the map: its towns in the Empire's purple
-     * and the roads between them brightened.
+     * Light up one supply network on the map, in the Empire's purple.
      *
-     * Hovering an entry in the army list is the only way to ask "which of the
-     * twelve towns is *this* army?", and a split line is exactly when that
-     * question is worth asking. Pass an empty list to clear it.
-     *
-     * The roads it lights are already the supplied ones — an edge is in a
-     * network when the Empire holds both ends — so this brightens rather than
-     * colours, and nothing else on the board is dimmed.
+     * Hovering an entry in the army list is the only way to ask "which of these
+     * tiles is *this* army?", and a split line is exactly when that question is
+     * worth asking. Pass an empty list to clear it. The tiles it lights are
+     * already tinted as a network, so this deepens rather than colours, and
+     * nothing else on the board is dimmed.
      */
     setArmyHighlight(townIds: string[]): void {
         const inArmy = new Set(townIds);
@@ -823,11 +963,25 @@ export class BoardView {
             document.getElementById(this.townElementId(townId))
                 ?.classList.toggle('army-hover', inArmy.has(townId));
         });
+    }
 
-        this.scenario.edges.forEach(([a, b]) => {
-            document.getElementById(this.edgeElementId(a, b))
-                ?.classList.toggle('army-hover', inArmy.has(a) && inArmy.has(b));
-        });
+    /**
+     * Let garrisons be dragged to a neighbouring town. `onStart` is told which
+     * town a drag began in, so the caller can mark where it may land; `onDrop`
+     * gets the source and the town it was dropped on. Pass null to stop.
+     */
+    onTroopDrag(
+        handlers: {
+            onStart: (from: string) => void;
+            onEnd: () => void;
+            onDrop: (from: string, to: string) => void;
+        } | null,
+    ): void {
+        this.troopsDraggable = handlers !== null;
+        this.troopDragStartHandler = handlers?.onStart ?? (() => {});
+        this.troopDragEndHandler = handlers?.onEnd ?? (() => {});
+        this.troopDropHandler = handlers?.onDrop ?? null;
+        this.updateAll();
     }
 
     /** Accept cards dragged from the hand. Pass null to stop accepting them. */
@@ -893,9 +1047,9 @@ export class BoardView {
     }
 
     /**
-     * Drawn on a layer of its own rather than inside the town box, because
-     * `.iaw-town` clips its contents — the box is a fixed 120x104 whatever it
-     * holds, and these sit above it.
+     * Drawn on a layer of its own rather than inside the tile, because
+     * `.iaw-town` clips its contents — the tile is a fixed size whatever it
+     * holds, and these sit on top of it.
      */
     private drawOverlay(): void {
         const layer = document.getElementById('iaw-overlays');
@@ -903,14 +1057,19 @@ export class BoardView {
             return;
         }
 
-        layer.innerHTML = Object.entries(this.overlay)
-            .filter(([, cards]) => cards.length > 0)
-            .map(([townId, cards]) => {
+        const townIds = new Set([
+            ...Object.keys(this.overlay).filter(id => this.overlay[id].length > 0),
+            ...Object.keys(this.ghostBuilt).filter(id => this.ghostBuilt[id] > 0),
+        ]);
+
+        layer.innerHTML = [...townIds]
+            .map(townId => {
+                const cards = this.overlay[townId] ?? [];
                 const town = this.scenario.towns[townId];
-                // Straddling the bottom edge, half in and half out: inside the
-                // box it reads as part of the town, and sitting on the boundary
-                // says it is being *added* — while clearing the bottom row,
-                // which is the face-up stack and the supply contribution.
+                // On the strip of tile under the silhouette, straddling the
+                // building's foot: on the boundary it reads as being *added*
+                // rather than as part of the town, and it stays inside its own
+                // tile — the tile below now touches this one.
                 // Two different things share this layer, so they say which they
                 // are: what you are placing now, and what landed last turn.
                 const hint = this.overlayGhost
@@ -918,17 +1077,42 @@ export class BoardView {
                     : _('You are placing these here this turn');
 
                 return `<div class="iaw-town-overlay${this.overlayGhost ? ' ghost' : ''}"
-                             style="left:${this.px(town.x)}px;top:${
-                                 this.px(town.y) + TOWN_HEIGHT / 2}px"
+                             style="left:${this.tileLeft(town.x) + TILE / 2}px;top:${
+                                 this.tileTop(town.y) + FRAME_HEIGHT + 6}px"
                         >${cards.map(card => card.presence === null
                             ? `<span class="iaw-chip face-down" title="${hint}"></span>`
                             : presenceHtml(`+${card.presence}`, 'iaw-chip', hint)
-                        ).join('')}</div>`;
+                        ).join('')}${this.ghostPawnsHtml(townId)}</div>`;
             }).join('');
     }
 
     /**
-     * Last turn's marches, drawn faded along the roads they used.
+     * The troops the opponent built on their last turn, as small faded pawns
+     * where their cards would land — one per troop, on the same layer and in
+     * the same place, since both say "this is new here".
+     */
+    setGhostBuilt(built: Record<string, number>): void {
+        this.ghostBuilt = built;
+        this.drawOverlay();
+    }
+
+    private ghostPawnsHtml(townId: string): string {
+        const count = this.ghostBuilt[townId] ?? 0;
+        return Array.from({ length: count }, () =>
+            `<span class="iaw-chip iaw-chip-pawn" title="${_('Built here on the last turn')}">${this.pawnSvg()}</span>`,
+        ).join('');
+    }
+
+    /**
+     * Call attention to what the opponent just did: their arrows, cards and
+     * built troops pulse until the player does anything at all.
+     */
+    setAttention(on: boolean): void {
+        document.getElementById('iaw-board')?.classList.toggle('attention', on);
+    }
+
+    /**
+     * Last turn's marches, drawn faded across the edges they crossed.
      *
      * A separate layer from the staging arrows so the two can be on screen at
      * once: what your opponent did, and what you are about to do in reply.
@@ -950,7 +1134,7 @@ export class BoardView {
     }
 
     /**
-     * Draw the marches being staged as arrows along the roads they follow, so
+     * Draw the marches being staged as arrows across the edges they cross, so
      * the plan is visible on the map rather than only in a list.
      */
     setMoveArrows(moves: StagedMove[]): void {
@@ -962,26 +1146,65 @@ export class BoardView {
         if (!layer) {
             return;
         }
+        const ghost = layerId === 'iaw-ghost-arrows';
 
         layer.innerHTML = moves.map(move => {
             const from = this.scenario.towns[move.from];
             const to = this.scenario.towns[move.to];
-            const start = this.boxExit(from, to);
-            // Reaching into the target: the head belongs on the town being
-            // marched into, not in the gap before it.
-            const end = this.boxExit(to, from, -ARROW_OVERLAP);
-            // The count stays in the *gap* rather than at the midpoint of the
-            // line, which now ends inside a town box and would put the number on
-            // top of a garrison.
-            const edge = this.boxExit(to, from);
+            const anchor = this.crossing(from, to);
+            const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+            const dx = (to.x - from.x) / length;
+            const dy = (to.y - from.y) / length;
+
+            const tail = { x: anchor.x - dx * ARROW_HALF, y: anchor.y - dy * ARROW_HALF };
+            // Where the shaft ends and the head begins; the head reaches the tip.
+            const shaftEnd = {
+                x: anchor.x + dx * (ARROW_HALF - ARROW_HEAD),
+                y: anchor.y + dy * (ARROW_HALF - ARROW_HEAD),
+            };
+
+            // The count rides on the arrow's tail, as a token on the shaft.
+            // There is no gap between tiles any more to put it in, and beside
+            // the arrow it would land on a garrison or a stack.
+            const badge = { x: anchor.x - dx * 13, y: anchor.y - dy * 13 };
             const label = move.count > 1
-                ? `<text class="iaw-move-count" x="${(start.x + edge.x) / 2}"
-                         y="${(start.y + edge.y) / 2 - 4}">${move.count}</text>`
+                ? `<g class="iaw-move-count">
+                       <circle cx="${badge.x}" cy="${badge.y}" r="8" />
+                       <text x="${badge.x}" y="${badge.y}" dy="0.35em">${move.count}</text>
+                   </g>`
                 : '';
-            return `<line class="iaw-move-arrow" x1="${start.x}" y1="${start.y}"
-                          x2="${end.x}" y2="${end.y}"
-                          marker-end="url(#iaw-arrowhead)" />${label}`;
+            return `<line class="iaw-move-arrow" x1="${tail.x}" y1="${tail.y}"
+                          x2="${shaftEnd.x}" y2="${shaftEnd.y}"
+                          marker-end="url(#${ghost ? 'iaw-arrowhead-ghost' : 'iaw-arrowhead'})" />${label}`;
         }).join('');
+    }
+
+    /**
+     * Where a march between two touching tiles crosses their shared edge.
+     *
+     * A sideways march crosses at the middle of the tiles' height (2026-12-08;
+     * it was low, in the strip under the silhouettes, which read as attached to
+     * the bottom of the card rather than as going from one to the other). An up
+     * or down march crosses right of centre, where one tile's strip meets the
+     * other's roof and the name is clear of it. Anything not on the grid —
+     * there should be nothing — falls back to the midpoint between centres.
+     */
+    private crossing(from: TownDef, to: TownDef): { x: number; y: number } {
+        const centre = (town: TownDef) => ({
+            x: this.tileLeft(town.x) + TILE / 2,
+            y: this.tileTop(town.y) + TILE / 2,
+        });
+        const a = centre(from);
+        const b = centre(to);
+        const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+
+        if (from.y === to.y) {
+            return middle;
+        }
+        if (from.x === to.x) {
+            return { x: this.tileLeft(from.x) + TILE * 0.78, y: middle.y };
+        }
+        return middle;
     }
 
     clearInteraction(): void {

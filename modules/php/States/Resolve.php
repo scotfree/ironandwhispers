@@ -52,7 +52,8 @@ class Resolve extends GameState
             // The client draws the same phase for both sides but says different
             // things about it, so it is told which side is standing here.
             'side' => $this->game->toMove(),
-            'resolvable' => Rules::legalResolutions(
+            // Public, so for the rebels a superset: see offeredResolutions.
+            'resolvable' => Rules::offeredResolutions(
                 $this->game->board->towns(),
                 $this->game->toMove(),
             ),

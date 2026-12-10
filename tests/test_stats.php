@@ -67,7 +67,7 @@ function test_whole_games_satisfy_the_identities_the_definitions_imply(): void
             $won = [Rules::EMPIRE => 0, Rules::INSURGENCY => 0];
             foreach ($game->board->towns() as $townId => $town) {
                 if ($town['resolved']) {
-                    $won[$town['winner']] += $game->scenario->towns[$townId]['value'];
+                    $won[$town['winner']] += $game->scenario()->towns[$townId]['value'];
                 }
             }
             $scored = $locations === Game::LOCATION_VALUE_ON;
@@ -90,4 +90,14 @@ function test_a_solo_game_records_which_bot_played(): void
     $game = newSoloGame(Game::SIDES_FIRST_IS_INSURGENCY, botOption: Game::BOT_MONOLITH);
     assertSame(Game::BOT_MONOLITH + 1, $game->bga->tableStats->values['empire_bot']);
     assertSame(0, $game->bga->tableStats->values['rebels_bot'], 'a person plays the rebels');
+}
+
+function test_the_map_statistic_is_option_106s_value(): void
+{
+    // 2026-12-05: so BGA's statistics can be split by map.
+    foreach (array_keys(Game::SCENARIO_FOR_MAP) as $option) {
+        $game = newGame(map: $option);
+        assertSame($option, $game->bga->tableStats->get('map'), "map option {$option}");
+        assertSame($option, Stats::MAP_NUMBERS[$game->scenario()->mapId]);
+    }
 }

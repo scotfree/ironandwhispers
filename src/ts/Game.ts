@@ -86,9 +86,9 @@ export class Game {
         this.side = gamedatas.you;
         this.hand = gamedatas.hand ?? [];
 
-        // #iaw-shell exists only to be measured: the narrow-screen layout is a
-        // container query on it, so it follows the game area's width rather
-        // than the window's.
+        // #iaw-shell exists only to be measured: the narrow-screen layout is
+        // switched on it by watchWidth, so it follows the game area's width
+        // rather than the window's.
         this.bga.gameArea.getElement().insertAdjacentHTML('beforeend', `
             <div id="iaw-shell">
             <div id="iaw-table">
@@ -99,6 +99,7 @@ export class Game {
                             <span class="iaw-state-side">${this.sideTitle()}</span>
                             <span id="iaw-clock"></span>
                         </div>
+                        <div id="iaw-card-counts"></div>
                         <div id="iaw-phases"></div>
                     </div>
                     <div id="iaw-zoom"></div>
@@ -124,9 +125,16 @@ export class Game {
             gamedatas.towns,
             this.side,
         );
-        this.board.onBoardChanged(() => this.renderArmies());
+        // The card counts are derived from the board, like the armies, so they
+        // are redrawn whenever it changes: a look or a resolution turns cards
+        // face up, and nothing else would tell the state box.
+        this.board.onBoardChanged(() => {
+            this.renderArmies();
+            this.renderCardCounts();
+        });
         this.board.setLastResolved(gamedatas.lastResolved);
         this.board.render();
+        this.watchWidth();
         // The silhouettes are files, so they arrive after the first paint. The
         // board is drawn and usable without them. The prose beside it draws
         // them too, as icons, so that is redrawn once they land.
@@ -214,6 +222,97 @@ export class Game {
     }
 
     /**
+     * What the deck is made of, and how much of it is face up on the table.
+     *
+     * Both halves are public, and only public: the deck's composition is in the
+     * scenario, and a face-up card is on the table for everyone. Face-down
+     * cards and the hand are left out even for the rebels, who know their own,
+     * so that both sides read identical numbers here — the line is a fact about
+     * the table, not about what one player happens to remember. Subtracting
+     * one from the other is how a player bounds what is still unseen.
+     *
+     * Types come from the scenario rather than being written in as +0 and +1,
+     * so graded cards (open question 2) need nothing changed here.
+     */
+    renderCardCounts(): void {
+        const element = document.getElementById('iaw-card-counts');
+        if (!element) {
+            return;
+        }
+        const scenario = this.gamedatas.scenario;
+
+        const faceUp: Record<string, number> = {};
+        Object.values(this.board.allTowns()).forEach(town => {
+            town.revealed.forEach(card => {
+                if (card.type !== null) {
+                    faceUp[card.type] = (faceUp[card.type] ?? 0) + 1;
+                }
+            });
+        });
+
+        // Cheapest card first, the order a player reads a deck in.
+        const types = Object.keys(scenario.deck)
+            .filter(type => scenario.cardTypes[type])
+            .sort((a, b) => scenario.cardTypes[a].presence - scenario.cardTypes[b].presence);
+
+        const row = (counts: Record<string, number>) => types.map(type =>
+            `<span class="iaw-card-count">${counts[type] ?? 0}&times;${
+                presenceHtml(scenario.cardTypes[type].presence, '', scenario.cardTypes[type].label)}</span>`,
+        ).join('');
+
+        element.innerHTML = `
+            <div title="${_('Every card in the game, by what it is worth')}">
+                <span class="iaw-card-counts-label">${_('In the deck')}</span>${row(scenario.deck)}</div>
+            <div title="${_('Cards face up anywhere on the board, by what they are worth. Face-down cards are not counted, for either side.')}">
+                <span class="iaw-card-counts-label">${_('Face up')}</span>${row(faceUp)}</div>
+        `;
+    }
+
+    /**
+     * Choose one of three layouts from the game area's width:
+     *
+     * - **side by side**, the board and the column next to each other, when
+     *   both fit;
+     * - **stacked**, the column under the board (2026-12-05), when they do not
+     *   fit side by side but the area is wider than a phone — a wide map such
+     *   as Two Valleys on an ordinary laptop, where swiping between panels on a
+     *   desktop would be strange;
+     * - **narrow**, map and column as two panels to swipe between, on a phone
+     *   (issue #17), where stacking would put the hand a long scroll from the
+     *   map.
+     *
+     * The side-by-side threshold is measured, since the board's width is the
+     * map's: the board, the gap and the column's minimum. The two constants
+     * mirror `#iaw-table`'s gap and `#iaw-side-area`'s min-width in Game.scss.
+     * PHONE_MAX is the old container query's 700px, the width below which the
+     * swipe layout was always used.
+     */
+    private watchWidth(): void {
+        const TABLE_GAP = 24;
+        const SIDE_MIN = 220;
+        const PHONE_MAX = 700;
+
+        const shell = document.getElementById('iaw-shell');
+        const board = document.getElementById('iaw-board');
+        if (!shell || !board) {
+            return;
+        }
+        const check = () => {
+            const width = shell.clientWidth;
+            const sideBySide = width >= board.offsetWidth + TABLE_GAP + SIDE_MIN;
+            const phone = width < PHONE_MAX;
+            shell.classList.toggle('iaw-narrow', !sideBySide && phone);
+            shell.classList.toggle('iaw-stacked', !sideBySide && !phone);
+            // Stacked, the column is drawn as wide as the board above it.
+            shell.style.setProperty('--iaw-board-width', `${board.offsetWidth}px`);
+        };
+        check();
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(check).observe(shell);
+        }
+    }
+
+    /**
      * The first thing in the column, on a band in your side's colour: which
      * side this window is playing. Two windows side by side in a two-account
      * game could not be told apart, and the side was otherwise named only in
@@ -254,7 +353,7 @@ export class Game {
         }
 
         element.innerHTML = armies.map(army => `
-            <div class="iaw-army${army.supplyUsed > army.supplyAvailable || army.starving > 0 ? ' over' : ''}"
+            <div class="iaw-army${army.supplyUsed > army.supplyAvailable || army.starving > 0 || army.goingShort > 0 ? ' over' : ''}"
                  data-army="${army.name}"
                  title="${_('Hover to find this army on the map')}">
                 <div class="iaw-army-pawn">${this.board.pawnSvg()}</div>
@@ -264,9 +363,7 @@ export class Game {
                               title="${_('Supply used, of supply available')}"
                             >(${army.supplyUsed}/${army.supplyAvailable})</span></div>
                     <div class="iaw-army-supply">${this.supplySentence(army)}</div>
-                    ${army.starving > 0 ? `<div class="iaw-army-starving">${
-                        _('${n} will starve at the end of the Empire\'s next turn unless its supply is restored. The Empire chooses which.')
-                            .replace('${n}', String(army.starving))}</div>` : ''}
+                    ${this.armyWarningHtml(army)}
                 </div>
             </div>
         `).join('');
@@ -281,6 +378,31 @@ export class Game {
         if (hovered) {
             element.querySelector(`[data-army="${hovered.name}"]`)?.classList.add('hovered');
         }
+    }
+
+    /**
+     * What an army's supply means for it, in words.
+     *
+     * While the Empire stages a turn the list follows the staging, so the
+     * sentence is about the end of *this* turn: an army already under notice
+     * that is still short loses troops now, and one that has only just gone
+     * short is put under notice. Otherwise it is the server's forecast, which
+     * falls due at the end of the Empire's next turn.
+     */
+    private armyWarningHtml(army: ArmyView): string {
+        const staging = this.board.isProjecting();
+        if (army.starving > 0) {
+            const text = staging
+                ? _('${n} will starve at the end of this turn unless its supply is restored. You choose which.')
+                : _('${n} will starve at the end of the Empire\'s next turn unless its supply is restored. The Empire chooses which.');
+            return `<div class="iaw-army-starving">${text.replace('${n}', String(army.starving))}</div>`;
+        }
+        if (army.goingShort > 0) {
+            return `<div class="iaw-army-starving">${
+                _('${n} over its supply: it goes under notice at the end of this turn, and starves at the end of your next unless its supply is restored.')
+                    .replace('${n}', String(army.goingShort))}</div>`;
+        }
+        return '';
     }
 
     /**
@@ -629,10 +751,32 @@ export class Game {
     private recordLastTurn(actingSide: Side, turn: LastTurn): void {
         this.lastTurn = actingSide === this.side ? null : turn;
         this.renderLastTurn();
+        if (this.lastTurn) {
+            this.callAttention();
+        }
     }
 
     /**
-     * Draw what the opponent just did: ghost arrows on the roads they used,
+     * Pulse the opponent's last turn on the board until the player does
+     * anything — a click or a key anywhere (2026-12-08). The marks stay on the
+     * board after that; only the movement stops, so it draws the eye when the
+     * turn arrives and is out of the way once you start on yours. Earlier the
+     * marks sat still on the principle that history should; in practice they
+     * were missed.
+     */
+    private callAttention(): void {
+        this.board.setAttention(true);
+        const stop = () => {
+            this.board.setAttention(false);
+            document.removeEventListener('pointerdown', stop, true);
+            document.removeEventListener('keydown', stop, true);
+        };
+        document.addEventListener('pointerdown', stop, true);
+        document.addEventListener('keydown', stop, true);
+    }
+
+    /**
+     * Draw what the opponent just did: ghost arrows across the edges they marched over,
      * their cards above the towns they landed in, and the same lines their own
      * staging panel showed them, in the side column.
      */
@@ -642,6 +786,7 @@ export class Game {
 
         this.board.setGhostArrows(turn?.moves ?? []);
         this.board.setOverlay(turn?.placed ?? {}, true);
+        this.board.setGhostBuilt(turn?.produced ?? {});
 
         if (!element) {
             return;

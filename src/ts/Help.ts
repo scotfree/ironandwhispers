@@ -310,6 +310,10 @@ export class Help {
              _('Face-down ${agent} agents: how many, and what they total. The Rebels see their own total; the Empire sees a question mark. Click either stack to see the pile in order.')],
             [stack('face-up', 2, 3),
              _('Face-up ${agent} agents and their ${presence} presence. A ${troop} troop that does not march turns one ${agent} card over each turn.')],
+            // Roads used to show the network; with tiles that touch, the
+            // ground of the tile does, so the legend says what the tint means.
+            [`<span class="iaw-legend-network"><span></span><span></span></span>`,
+             _('Tiles tinted purple, with one line round them, are an Empire supply network: ${troop} troops in tiles that touch share their supply.')],
             [`<span class="iaw-supply">2/4</span>`,
              _('${troop} Troops standing in this network, and the most it can supply.')],
             [`<span class="iaw-contribution">(2)</span>`,
@@ -380,7 +384,7 @@ export class Help {
                 : _('Rebels: draw back up to ${hand}')).replace('${hand}', String(this.scenario.handSize)),
             _('Empire: resolve a ${town} location it has ${troop} troops in'),
             _('Empire: build ${troop} troops in ${city} cities it holds'),
-            _('Empire: march ${troop} troops along roads'),
+            _('Empire: march ${troop} troops to neighbouring locations'),
             _('Empire: ${troop} troops that stayed put each read an ${agent} agent'),
             _('Empire: ${troop} troops over supply starve'),
         ];

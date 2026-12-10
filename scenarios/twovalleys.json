@@ -1,0 +1,22 @@
+{
+  "id": "twovalleys",
+  "label": "Two Valleys",
+  "notes": "Baseline's parameters on the Two Valleys map, and nothing else changed, so any difference in a measurement is the map's. The Empire starts with 3 troops on Dunmarrow, the west valley's producer, and 1 on Brindle beside it: the same four troops as baseline's Everlan and Belmar, and for the same reason. Dunmarrow and Brindle supply 2 each, so four troops is exactly the network's ceiling on turn one, and a fifth would starve and score for the rebels. Brindle is the neighbour that does not face Ferrygate, so the crossing is open to whoever reaches it first.",
+  "map": "twovalleys",
+  "unit": "infantry",
+  "hand_size": 3,
+  "deck": {
+    "influence0": 24,
+    "influence1": 36
+  },
+  "empire_start": {
+    "dunmarrow": 3,
+    "brindle": 1
+  },
+  "first_player": "insurgency",
+  "empire_wins_ties": true,
+  "location_value": false,
+  "rebels_hold_cards": false,
+  "supply_per_troop": 1,
+  "production_cost": 1
+}

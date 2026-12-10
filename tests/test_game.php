@@ -22,7 +22,7 @@ use Bga\Games\IronAndWhispers\States\Resolve;
 /** What the scenario says Everlan starts with. Derived, not written down. */
 function startingGarrison(Game $game, string $townId = 'everlan'): int
 {
-    return $game->scenario->empireStart[$townId];
+    return $game->scenario()->empireStart[$townId];
 }
 
 // -- setup ------------------------------------------------------------------
@@ -32,13 +32,48 @@ function test_setup_builds_the_map_the_deck_and_the_garrison(): void
     $game = newGame();
     $towns = $game->board->towns();
 
-    assertSame(12, count($towns), 'grid12 has twelve towns');
-    assertSame(60, $game->board->deckCount(), 'the deck is the clock: 60 cards, 12 turns');
+    assertSame(count($game->scenario()->towns), count($towns), 'a row for every location on the map');
+    assertSame($game->scenario()->deckSize(), $game->board->deckCount(), 'the whole deck, which is the clock');
     assertSame(startingGarrison($game), $towns['everlan']['troops'], 'empire_start garrisons Everlan');
     assertSame(1, $towns['belmar']['troops'], 'and its neighbour, so it starts connected');
     assertSame(0, $towns['ashford']['troops']);
     assertSame(0, count($game->board->hand()), 'the hand is drawn in NextTurn, not at setup');
     assertSame(Rules::INSURGENCY, $game->toMove(), 'the scenario says the Insurgency opens');
+}
+
+function test_option_106_chooses_the_map(): void
+{
+    $game = newGame(map: Game::MAP_TWO_VALLEYS);
+    assertSame('twovalleys', $game->scenario()->mapId);
+    $towns = $game->board->towns();
+    assertSame(array_keys($game->scenario()->towns), array_keys($towns), 'the board is built from it');
+    foreach ($game->scenario()->empireStart as $townId => $troops) {
+        assertSame($troops, $towns[$townId]['troops'], "{$townId} garrisoned from twovalleys.json");
+    }
+
+    $sent = datasFor($game, P_ONE)['scenario'];
+    assertSame('twovalleys', $sent['id'], 'and the client is told which');
+    assertSame(array_keys($game->scenario()->towns), array_keys($sent['towns']));
+    assertSame($game->scenario()->edges, $sent['edges']);
+}
+
+function test_without_option_106_the_map_is_twelve_towns(): void
+{
+    // A table created before the option existed has no value for it at all.
+    $game = new Game();
+    assertSame(null, $game->bga->tableOptions->get(Game::OPT_MAP));
+    assertSame('grid12', $game->scenario()->mapId);
+}
+
+function test_every_value_of_option_106_names_a_scenario_that_loads(): void
+{
+    $options = json_decode((string) preg_replace('#^\s*//.*$#m', '',
+        (string) file_get_contents(dirname(__DIR__) . '/gameoptions.jsonc')), true);
+    $values = array_map('intval', array_keys($options[(string) Game::OPT_MAP]['values']));
+    assertSame($values, array_keys(Game::SCENARIO_FOR_MAP), 'gameoptions.jsonc and Game agree');
+    foreach (Game::SCENARIO_FOR_MAP as $scenarioId) {
+        \Bga\Games\IronAndWhispers\Scenario::load($scenarioId);
+    }
 }
 
 function test_the_side_assignment_option_decides_who_is_who(): void
@@ -57,7 +92,7 @@ function test_the_opening_turn_draws_a_full_hand_for_the_insurgency(): void
     $game = newGame();
     $next = enterNextTurn($game);
 
-    $handSize = $game->scenario->handSize;
+    $handSize = $game->scenario()->handSize;
 
     assertSame(InsurgencyTurn::class, $next);
     assertSame($handSize, count($game->board->hand()), 'hand_size cards');
@@ -289,7 +324,7 @@ function test_troops_under_notice_still_starve_on_the_final_turn(): void
     $game = lastTownGame();
     $empire = $game->playerIdForSide(Rules::EMPIRE);
     $game->board->adjustTroops(['everlan' => 3]);
-    $shortfall = Rules::attritionPlan($game->board->towns(), $game->scenario->supplyPerTroop, []);
+    $shortfall = Rules::attritionPlan($game->board->towns(), $game->scenario()->supplyPerTroop, []);
     $over = array_sum($shortfall);
     assertTrue($over > 0, 'the army is over its ceiling');
     $game->board->setStarving($shortfall);
@@ -305,7 +340,7 @@ function test_troops_under_notice_still_starve_on_the_final_turn(): void
 
     assertSame($troopsBefore - $over, array_sum(array_column($game->board->towns(), 'troops')),
         'the shortfall starved');
-    assertSame($rebelsBefore + $over * $game->scenario->unitPresence(),
+    assertSame($rebelsBefore + $over * $game->scenario()->unitPresence(),
         $game->scoreForSide(Rules::INSURGENCY), 'and the rebels scored it');
     assertSame(EndScore::class, enterNextTurn($game));
 }
@@ -459,7 +494,7 @@ function test_the_winner_keeps_its_commitment_and_takes_the_losers(): void
     assertSame(Rules::EMPIRE, $towns['everlan']['winner']);
     assertSame(startingGarrison($game), $towns['everlan']['troops'], 'the winner keeps its garrison');
     assertSame(
-        startingGarrison($game) * $game->scenario->unitPresence(),
+        startingGarrison($game) * $game->scenario()->unitPresence(),
         $towns['everlan']['resolvedTroopPresence'],
         'the whole garrison, whatever a troop is worth',
     );
@@ -487,7 +522,7 @@ function test_with_option_103_the_winner_also_banks_the_location(): void
     $game->bga->notify->clear();
     resolvePhase($game)->actResolve('everlan');
 
-    $value = $game->scenario->towns['everlan']['value'];
+    $value = $game->scenario()->towns['everlan']['value'];
     $args = $game->bga->notify->of('townResolved')[0]['args'];
     assertSame($value, $args['locationPoints']);
     assertSame(
@@ -502,7 +537,7 @@ function test_without_option_103_the_scenario_decides(): void
 {
     $game = newGame();
     unset($game->bga->tableOptions->values[Game::OPT_LOCATION_VALUE]);
-    assertSame($game->scenario->locationValue, $game->scoresLocations(), 'a table from before the option existed');
+    assertSame($game->scenario()->locationValue, $game->scoresLocations(), 'a table from before the option existed');
 }
 
 // -- progression -----------------------------------------------------------------
@@ -528,7 +563,7 @@ function test_with_holding_the_rebels_keep_what_they_do_not_place(): void
     $game = newGame(rebelsHold: Game::REBELS_HOLD_ON);
     $insurgency = $game->playerIdForSide(Rules::INSURGENCY);
     $empire = $game->playerIdForSide(Rules::EMPIRE);
-    $handSize = $game->scenario->handSize;
+    $handSize = $game->scenario()->handSize;
 
     enterNextTurn($game);
     $hand = $game->board->handCardIds();
@@ -566,8 +601,8 @@ function test_with_holding_the_game_ends_when_there_is_nothing_to_draw(): void
             empireTurn($game)->actCommitTurn([], [], [], '0', $empire);
         }
     }
-    assertSame($game->scenario->turns(), $turns);
-    assertSame($game->scenario->deckSize(), $game->bga->tableStats->values['cards_unplayed']);
+    assertSame($game->scenario()->turns(), $turns);
+    assertSame($game->scenario()->deckSize(), $game->bga->tableStats->values['cards_unplayed']);
 }
 
 // -- the result ----------------------------------------------------------------
@@ -736,7 +771,7 @@ function test_a_starving_network_gets_a_turn_of_grace(): void
 
     $massed = startingGarrison($game) + 5;
     // Everlan on its own supports this many; the rest are living on nothing.
-    $ceiling = intdiv($game->scenario->towns['everlan']['supply'], $game->scenario->supplyPerTroop);
+    $ceiling = intdiv($game->scenario()->towns['everlan']['supply'], $game->scenario()->supplyPerTroop);
     $doomed = $massed - $ceiling;
 
     enterNextTurn($game);
@@ -758,7 +793,7 @@ function test_a_starving_network_gets_a_turn_of_grace(): void
     assertSame($ceiling, $towns['everlan']['troops'], 'starved down to what supply can hold');
     assertSame(0, $towns['everlan']['starving'], 'and the warning is spent');
     assertSame(
-        $doomed * $game->scenario->unitPresence(),
+        $doomed * $game->scenario()->unitPresence(),
         $game->bga->playerScore->get($insurgency),
         'the Insurgency scores every troop that leaves the board',
     );
@@ -776,7 +811,7 @@ function test_repairing_the_line_during_the_grace_turn_cancels_the_starve(): voi
     $game->board->adjustTroops(['everlan' => 1, 'belmar' => -1]);
 
     $massed = startingGarrison($game) + 1;
-    $ceiling = intdiv($game->scenario->towns['everlan']['supply'], $game->scenario->supplyPerTroop);
+    $ceiling = intdiv($game->scenario()->towns['everlan']['supply'], $game->scenario()->supplyPerTroop);
 
     enterNextTurn($game);
     empireTurn($game)->actCommitTurn([], [], [], '0', $empire);
@@ -947,12 +982,38 @@ function test_a_full_game_terminates_and_resolves_every_town(): void
         );
     }
     assertSame(
-        $game->scenario->turns() + 1,
+        $game->scenario()->turns() + 1,
         $game->round(),
         'the deck is an exact clock: deck_size / hand_size Insurgency turns',
     );
     assertSame(0, $game->board->deckCount());
     assertSame(0, count($game->board->hand()));
+}
+
+function test_a_full_game_on_two_valleys_plays_to_the_end(): void
+{
+    $game = newGame(Game::SIDES_FIRST_IS_EMPIRE, seed: 7, map: Game::MAP_TWO_VALLEYS);
+    playFullGame($game);
+
+    foreach ($game->board->towns() as $townId => $town) {
+        assertTrue(
+            $town['resolved'] || Rules::townIsUncontested($town),
+            "{$townId} had something in it and was left unresolved",
+        );
+    }
+    assertSame(0, $game->board->deckCount());
+    $s = $game->bga->tableStats->values;
+    assertSame(count($game->scenario()->towns), $s['empire_locations'] + $s['rebels_locations'] + $s['open_locations']);
+}
+
+function test_bots_play_a_whole_game_on_two_valleys(): void
+{
+    $game = newGame(Game::SIDES_FIRST_IS_EMPIRE, seed: 2, botOption: Game::BOT_MONOLOC,
+        rebelOption: Game::REBEL_MIST2, locationValue: Game::LOCATION_VALUE_ON, map: Game::MAP_TWO_VALLEYS);
+    for ($guard = 0; $guard < 200 && enterNextTurn($game) !== EndScore::class; $guard++) {
+        $game->playBotTurn($game->toMove());
+    }
+    assertTrue($guard < 200, 'the game ended');
 }
 
 function test_every_card_is_placed_and_counted(): void
@@ -968,7 +1029,7 @@ function test_every_card_is_placed_and_counted(): void
     assertSame(0, $game->board->deckCount(), 'the deck is spent');
     assertSame(0, count($game->board->hand()), 'and the hand with it');
     assertSame(
-        $game->scenario->totalCardPresence(),
+        $game->scenario()->totalCardPresence(),
         $presence,
         'every card was placed somewhere and counted in some resolution',
     );
@@ -1000,7 +1061,7 @@ function test_scoring_conserves_what_was_actually_committed(): void
     assertTrue($insurgencyScore >= $beaten);
     assertSame(
         0,
-        ($insurgencyScore - $beaten) % $game->scenario->unitPresence(),
+        ($insurgencyScore - $beaten) % $game->scenario()->unitPresence(),
         'the excess is whole troops, starved',
     );
 }
@@ -1319,7 +1380,7 @@ function test_the_starvation_notification_carries_troops_as_they_stand_afterward
     $game = newGame();
     $empireId = $game->playerIdForSide(Rules::EMPIRE);
     $towns = $game->board->towns();
-    $ceiling = intdiv($towns['ashford']['supply'], $game->scenario->supplyPerTroop);
+    $ceiling = intdiv($towns['ashford']['supply'], $game->scenario()->supplyPerTroop);
 
     // Ashford touches nothing the Empire holds, so it is a network of one.
     $game->board->adjustTroops(['ashford' => $ceiling + 2]);
@@ -1377,7 +1438,7 @@ function starvingEverlan(): array
     enterNextTurn($game);
 
     $towns = $game->board->towns();
-    $ceiling = intdiv($game->scenario->towns['everlan']['supply'], $game->scenario->supplyPerTroop);
+    $ceiling = intdiv($game->scenario()->towns['everlan']['supply'], $game->scenario()->supplyPerTroop);
     return [$game, $empire, $towns['everlan']['troops'] - $ceiling];
 }
 
@@ -1407,7 +1468,7 @@ function test_a_starving_armys_losses_fall_where_the_person_put_them(): void
     [$game, $empire, $doomed] = starvingEverlan();
     // March one out to Harrow first. Harrow's supply joins the army, which
     // shrinks the shortfall, and the loss can now be split between the two.
-    $harrowFeeds = intdiv($game->scenario->towns['harrow']['supply'], $game->scenario->supplyPerTroop);
+    $harrowFeeds = intdiv($game->scenario()->towns['harrow']['supply'], $game->scenario()->supplyPerTroop);
     $over = $doomed - $harrowFeeds;
     assertTrue($over > 1, 'the scenario still leaves this army short after the march');
 
@@ -1423,7 +1484,7 @@ function test_a_bot_still_loses_troops_by_the_default_order(): void
     [$game, $empire, $doomed] = starvingEverlan();
     // The same turn with no choice, through the method a bot uses.
     $game->applyEmpireTurn([], [], null, [], Game::BOT_PLAYER_ID);
-    $ceiling = intdiv($game->scenario->towns['everlan']['supply'], $game->scenario->supplyPerTroop);
+    $ceiling = intdiv($game->scenario()->towns['everlan']['supply'], $game->scenario()->supplyPerTroop);
     assertSame($ceiling, $game->board->towns()['everlan']['troops']);
 }
 

@@ -1,0 +1,96 @@
+{
+  "id": "twovalleys",
+  "label": "Two Valleys",
+  "notes": "5x3 grid with three empty cells; 14 connections, average degree 2.33, diameter 6. Two valleys of six locations each, joined only through Ferrygate: take it out and the map is two boards. It exists to ask what a choke point does. An Empire network that spans both valleys runs through Ferrygate, so the rebels can cut it in two by winning one location rather than a ring of them, and whoever holds the crossing decides whether the Empire fights one war or two. Every location supplies 2 and is worth 1, as on grid12. One producer in each valley, Dunmarrow in the west and Ironwick in the east, two steps apart through Ferrygate, so the Empire starts on one and must take the crossing to reach the other.",
+  "grid": [
+    ["A", "B", "-", "G", "H"],
+    ["C", "D", "F", "I", "J"],
+    ["E", "L", "-", "-", "K"]
+  ],
+  "towns": {
+    "A": {
+      "id": "aldmere",
+      "label": "Aldmere",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "B": {
+      "id": "brindle",
+      "label": "Brindle",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "C": {
+      "id": "cresswold",
+      "label": "Cresswold",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "D": {
+      "id": "dunmarrow",
+      "label": "Dunmarrow",
+      "supply": 2,
+      "production": 1,
+      "value": 1
+    },
+    "E": {
+      "id": "ebbing",
+      "label": "Ebbing",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "L": {
+      "id": "lowfold",
+      "label": "Lowfold",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "F": {
+      "id": "ferrygate",
+      "label": "Ferrygate",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "G": {
+      "id": "greyhallow",
+      "label": "Greyhallow",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "H": {
+      "id": "hollin",
+      "label": "Hollin",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "I": {
+      "id": "ironwick",
+      "label": "Ironwick",
+      "supply": 2,
+      "production": 1,
+      "value": 1
+    },
+    "J": {
+      "id": "jessel",
+      "label": "Jessel",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    },
+    "K": {
+      "id": "keldby",
+      "label": "Keldby",
+      "supply": 2,
+      "production": 0,
+      "value": 1
+    }
+  }
+}

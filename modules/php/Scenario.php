@@ -63,13 +63,25 @@ final class Scenario
         $units = self::material('data/units.json');
         $cards = self::material('data/cards.json');
 
+        [$positions, $keyEdges] = self::gridLayout($map['id'], $map['grid'], array_keys($map['towns']));
+
+        // Towns in reading order of the grid, so the order is a property of
+        // the layout rather than of how the file happens to list them.
+        uksort($positions, fn($a, $b) => [$positions[$a][1], $positions[$a][0]] <=> [$positions[$b][1], $positions[$b][0]]);
+
         $towns = [];
-        foreach ($map['towns'] as $town) {
+        $idOf = [];
+        foreach ($positions as $key => [$x, $y]) {
+            $town = $map['towns'][$key];
+            if (isset($towns[$town['id']])) {
+                throw new \RuntimeException("map {$map['id']}: two locations share the id {$town['id']}");
+            }
+            $idOf[$key] = $town['id'];
             $towns[$town['id']] = [
                 'id' => $town['id'],
                 'label' => $town['label'],
-                'x' => (float) $town['x'],
-                'y' => (float) $town['y'],
+                'x' => (float) $x,
+                'y' => (float) $y,
                 // What the town adds to the ceiling of whatever network holds
                 // it, and how much it can build each turn. Independent: a poor
                 // town can be a depot, a rich one can build nothing.
@@ -83,10 +95,9 @@ final class Scenario
         }
 
         $edges = [];
-        foreach ($map['edges'] as [$a, $b]) {
-            if (!isset($towns[$a]) || !isset($towns[$b])) {
-                throw new \RuntimeException("map {$map['id']}: edge references unknown town {$a}-{$b}");
-            }
+        foreach ($keyEdges as [$ka, $kb]) {
+            $a = $idOf[$ka];
+            $b = $idOf[$kb];
             $towns[$a]['neighbors'][] = $b;
             $towns[$b]['neighbors'][] = $a;
             $edges[] = [$a, $b];
@@ -136,6 +147,107 @@ final class Scenario
             locationValue: (bool) ($scenario['location_value'] ?? false),
             rebelsHoldCards: (bool) ($scenario['rebels_hold_cards'] ?? false),
         );
+    }
+
+    public const EMPTY_CELL = '-';
+
+    /**
+     * Positions and adjacency from a map's grid of location keys — the PHP
+     * twin of `sim/config.py::grid_layout`.
+     *
+     * A map is a rectangle of cells, each a location key or "-" for empty. Two
+     * locations connect when their cells share a side: on the table a map is
+     * location cards laid edge to edge, so there are no roads to list. Keys
+     * are strings, not characters, so a big map can run past Z.
+     *
+     * Edges come out horizontal pairs row by row, then vertical pairs column
+     * by column, the order grid12's hand-written list used.
+     *
+     * @param array<array<string>> $grid
+     * @param string[] $keys
+     * @return array{0: array<string, array{0: int, 1: int}>, 1: array<array{0: string, 1: string}>}
+     */
+    public static function gridLayout(string $mapId, array $grid, array $keys): array
+    {
+        if (!$grid) {
+            throw new \RuntimeException("map {$mapId}: empty grid");
+        }
+        $width = count($grid[0]);
+        foreach ($grid as $row) {
+            if (!is_array($row) || count($row) !== $width) {
+                throw new \RuntimeException("map {$mapId}: grid rows differ in length");
+            }
+        }
+
+        $known = array_flip(array_map('strval', $keys));
+        $positions = [];
+        foreach ($grid as $y => $row) {
+            foreach ($row as $x => $key) {
+                $key = (string) $key;
+                if ($key === self::EMPTY_CELL) {
+                    continue;
+                }
+                if (!isset($known[$key])) {
+                    throw new \RuntimeException("map {$mapId}: grid names undefined location {$key}");
+                }
+                if (isset($positions[$key])) {
+                    throw new \RuntimeException("map {$mapId}: location {$key} appears twice in the grid");
+                }
+                $positions[$key] = [$x, $y];
+            }
+        }
+        $missing = array_diff(array_keys($known), array_map('strval', array_keys($positions)));
+        if ($missing) {
+            throw new \RuntimeException("map {$mapId}: locations not on the grid: " . implode(', ', $missing));
+        }
+
+        $cell = fn(int $x, int $y): ?string =>
+            (string) $grid[$y][$x] === self::EMPTY_CELL ? null : (string) $grid[$y][$x];
+
+        $edges = [];
+        $height = count($grid);
+        for ($y = 0; $y < $height; $y++) {
+            for ($x = 0; $x < $width - 1; $x++) {
+                $a = $cell($x, $y);
+                $b = $cell($x + 1, $y);
+                if ($a !== null && $b !== null) {
+                    $edges[] = [$a, $b];
+                }
+            }
+        }
+        for ($x = 0; $x < $width; $x++) {
+            for ($y = 0; $y < $height - 1; $y++) {
+                $a = $cell($x, $y);
+                $b = $cell($x, $y + 1);
+                if ($a !== null && $b !== null) {
+                    $edges[] = [$a, $b];
+                }
+            }
+        }
+
+        // Connected: every location reachable from the first.
+        $adjacency = array_fill_keys(array_map('strval', array_keys($positions)), []);
+        foreach ($edges as [$a, $b]) {
+            $adjacency[$a][] = $b;
+            $adjacency[$b][] = $a;
+        }
+        $start = (string) array_key_first($positions);
+        $seen = [$start => true];
+        $frontier = [$start];
+        while ($frontier) {
+            $current = array_pop($frontier);
+            foreach ($adjacency[$current] as $neighbor) {
+                if (!isset($seen[$neighbor])) {
+                    $seen[$neighbor] = true;
+                    $frontier[] = $neighbor;
+                }
+            }
+        }
+        if (count($seen) !== count($positions)) {
+            throw new \RuntimeException("map {$mapId}: not connected");
+        }
+
+        return [$positions, $edges];
     }
 
     public function unitPresence(): int

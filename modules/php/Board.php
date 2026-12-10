@@ -27,7 +27,6 @@ final class Board
 
     public function __construct(
         private readonly Game $game,
-        private readonly Scenario $scenario,
     ) {
     }
 
@@ -45,8 +44,8 @@ final class Board
     public function setup(): void
     {
         $townValues = [];
-        foreach ($this->scenario->towns as $townId => $town) {
-            $troops = $this->scenario->empireStart[$townId] ?? 0;
+        foreach ($this->game->scenario()->towns as $townId => $town) {
+            $troops = $this->game->scenario()->empireStart[$townId] ?? 0;
             $townValues[] = sprintf("('%s', %d)", $townId, $troops);
         }
         Game::DbQuery(
@@ -54,7 +53,7 @@ final class Board
         );
 
         $types = [];
-        foreach ($this->scenario->deck as $typeId => $quantity) {
+        foreach ($this->game->scenario()->deck as $typeId => $quantity) {
             for ($i = 0; $i < $quantity; $i++) {
                 $types[] = $typeId;
             }
@@ -103,7 +102,7 @@ final class Board
         }
 
         $towns = [];
-        foreach ($this->scenario->towns as $townId => $definition) {
+        foreach ($this->game->scenario()->towns as $townId => $definition) {
             $row = $rows[$townId];
             $towns[$townId] = [
                 'id' => $townId,
@@ -142,7 +141,7 @@ final class Board
         return array_map(fn(array $row) => [
             'id' => (int) $row['card_id'],
             'type' => $row['card_type'],
-            'presence' => $this->scenario->presenceOf($row['card_type']),
+            'presence' => $this->game->scenario()->presenceOf($row['card_type']),
             'seen' => (bool) (int) $row['empire_seen'],
             'townId' => substr($row['card_location'], strlen('town:')),
         ], $rows);
@@ -163,7 +162,7 @@ final class Board
         return array_map(fn(array $row) => [
             'id' => (int) $row['card_id'],
             'type' => $row['card_type'],
-            'presence' => $this->scenario->presenceOf($row['card_type']),
+            'presence' => $this->game->scenario()->presenceOf($row['card_type']),
         ], $rows);
     }
 

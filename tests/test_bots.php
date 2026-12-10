@@ -111,7 +111,7 @@ function test_the_bot_takes_its_turn_before_the_human_is_asked(): void
     foreach ($game->board->towns() as $town) {
         $placed += Rules::townCardCount($town);
     }
-    assertSame($game->scenario->handSize, $placed, 'the bot placed its whole hand first');
+    assertSame($game->scenario()->handSize, $placed, 'the bot placed its whole hand first');
 }
 
 function test_game_option_102_chooses_which_rebel_bot_plays(): void
@@ -214,12 +214,12 @@ function test_bots_play_whole_games_without_breaking_a_rule(): void
         // so can the Empire, which at these parameters it usually does. The
         // conservation check still has to hold either way.
         assertTrue(
-            $presence <= $game->scenario->totalCardPresence(),
+            $presence <= $game->scenario()->totalCardPresence(),
             "seed {$seed}: more presence resolved than exists",
         );
         if ($game->board->deckCount() === 0) {
             assertSame(
-                $game->scenario->totalCardPresence(),
+                $game->scenario()->totalCardPresence(),
                 $presence,
                 "seed {$seed}: a game that ran the clock out places and counts every card",
             );

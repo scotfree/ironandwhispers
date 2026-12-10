@@ -1,185 +1,97 @@
 {
   "id": "grid12",
   "label": "Twelve Towns",
-  "notes": "3x4 lattice. 17 edges, average degree 2.83, diameter 5. Every town supplies 2 and costs one troop to garrison, so holding one nets a spare troop. Two producers, Everlan and Kirn, at opposite ends of the middle column, so the Empire starts on one and must march the length of the map for the other.",
-  "towns": [
-    {
+  "notes": "3x4 grid; adjacent locations connect, 17 connections, average degree 2.83, diameter 5. Every town supplies 2 and costs one troop to garrison, so holding one nets a spare troop. Two producers, Everlan and Kirn, at opposite ends of the middle column, so the Empire starts on one and must march the length of the map for the other.",
+  "grid": [
+    ["A", "B", "C"],
+    ["D", "E", "F"],
+    ["G", "H", "I"],
+    ["J", "K", "L"]
+  ],
+  "towns": {
+    "A": {
       "id": "ashford",
       "label": "Ashford",
-      "x": 0,
-      "y": 0,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "B": {
       "id": "belmar",
       "label": "Belmar",
-      "x": 1,
-      "y": 0,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "C": {
       "id": "coldwater",
       "label": "Coldwater",
-      "x": 2,
-      "y": 0,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "D": {
       "id": "draymoor",
       "label": "Draymoor",
-      "x": 0,
-      "y": 1,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "E": {
       "id": "everlan",
       "label": "Everlan",
-      "x": 1,
-      "y": 1,
       "supply": 2,
       "production": 1,
       "value": 1
     },
-    {
+    "F": {
       "id": "fenn",
       "label": "Fenn",
-      "x": 2,
-      "y": 1,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "G": {
       "id": "gallow",
       "label": "Gallow",
-      "x": 0,
-      "y": 2,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "H": {
       "id": "harrow",
       "label": "Harrow",
-      "x": 1,
-      "y": 2,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "I": {
       "id": "ilmen",
       "label": "Ilmen",
-      "x": 2,
-      "y": 2,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "J": {
       "id": "joss",
       "label": "Joss",
-      "x": 0,
-      "y": 3,
       "supply": 2,
       "production": 0,
       "value": 1
     },
-    {
+    "K": {
       "id": "kirn",
       "label": "Kirn",
-      "x": 1,
-      "y": 3,
       "supply": 2,
       "production": 1,
       "value": 1
     },
-    {
+    "L": {
       "id": "larrow",
       "label": "Larrow",
-      "x": 2,
-      "y": 3,
       "supply": 2,
       "production": 0,
       "value": 1
     }
-  ],
-  "edges": [
-    [
-      "ashford",
-      "belmar"
-    ],
-    [
-      "belmar",
-      "coldwater"
-    ],
-    [
-      "draymoor",
-      "everlan"
-    ],
-    [
-      "everlan",
-      "fenn"
-    ],
-    [
-      "gallow",
-      "harrow"
-    ],
-    [
-      "harrow",
-      "ilmen"
-    ],
-    [
-      "joss",
-      "kirn"
-    ],
-    [
-      "kirn",
-      "larrow"
-    ],
-    [
-      "ashford",
-      "draymoor"
-    ],
-    [
-      "draymoor",
-      "gallow"
-    ],
-    [
-      "gallow",
-      "joss"
-    ],
-    [
-      "belmar",
-      "everlan"
-    ],
-    [
-      "everlan",
-      "harrow"
-    ],
-    [
-      "harrow",
-      "kirn"
-    ],
-    [
-      "coldwater",
-      "fenn"
-    ],
-    [
-      "fenn",
-      "ilmen"
-    ],
-    [
-      "ilmen",
-      "larrow"
-    ]
-  ]
+  }
 }

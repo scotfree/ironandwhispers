@@ -142,5 +142,26 @@
       }
     },
     "default": 0
+  },
+
+  // Which map the table plays. Each value names a scenario in scenarios/ —
+  // Game::SCENARIO_FOR_MAP — because the Empire's starting garrison names
+  // locations on the map; every other parameter is the same on both. Two
+  // Valleys is the experiment: two halves joined through one location.
+  "106": {
+    "name": "Map",
+    "values": {
+      "0": {
+        "name": "Twelve Towns",
+        "description": "Twelve locations in a block of three by four."
+      },
+      "1": {
+        "name": "Two Valleys",
+        "description": "Two valleys of six locations, joined only through Ferrygate.",
+        "tmdisplay": "Two Valleys",
+        "nobeginner": true
+      }
+    },
+    "default": 0
   }
 }

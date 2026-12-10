@@ -51,185 +51,227 @@ final class Material
         'maps/grid12.json' => [
             'id' => 'grid12',
             'label' => 'Twelve Towns',
-            'notes' => '3x4 lattice. 17 edges, average degree 2.83, diameter 5. Every town supplies 2 and costs one troop to garrison, so holding one nets a spare troop. Two producers, Everlan and Kirn, at opposite ends of the middle column, so the Empire starts on one and must march the length of the map for the other.',
-            'towns' => [
+            'notes' => '3x4 grid; adjacent locations connect, 17 connections, average degree 2.83, diameter 5. Every town supplies 2 and costs one troop to garrison, so holding one nets a spare troop. Two producers, Everlan and Kirn, at opposite ends of the middle column, so the Empire starts on one and must march the length of the map for the other.',
+            'grid' => [
                 [
+                    'A',
+                    'B',
+                    'C',
+                ],
+                [
+                    'D',
+                    'E',
+                    'F',
+                ],
+                [
+                    'G',
+                    'H',
+                    'I',
+                ],
+                [
+                    'J',
+                    'K',
+                    'L',
+                ],
+            ],
+            'towns' => [
+                'A' => [
                     'id' => 'ashford',
                     'label' => 'Ashford',
-                    'x' => 0,
-                    'y' => 0,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'B' => [
                     'id' => 'belmar',
                     'label' => 'Belmar',
-                    'x' => 1,
-                    'y' => 0,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'C' => [
                     'id' => 'coldwater',
                     'label' => 'Coldwater',
-                    'x' => 2,
-                    'y' => 0,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'D' => [
                     'id' => 'draymoor',
                     'label' => 'Draymoor',
-                    'x' => 0,
-                    'y' => 1,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'E' => [
                     'id' => 'everlan',
                     'label' => 'Everlan',
-                    'x' => 1,
-                    'y' => 1,
                     'supply' => 2,
                     'production' => 1,
                     'value' => 1,
                 ],
-                [
+                'F' => [
                     'id' => 'fenn',
                     'label' => 'Fenn',
-                    'x' => 2,
-                    'y' => 1,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'G' => [
                     'id' => 'gallow',
                     'label' => 'Gallow',
-                    'x' => 0,
-                    'y' => 2,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'H' => [
                     'id' => 'harrow',
                     'label' => 'Harrow',
-                    'x' => 1,
-                    'y' => 2,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'I' => [
                     'id' => 'ilmen',
                     'label' => 'Ilmen',
-                    'x' => 2,
-                    'y' => 2,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'J' => [
                     'id' => 'joss',
                     'label' => 'Joss',
-                    'x' => 0,
-                    'y' => 3,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
-                [
+                'K' => [
                     'id' => 'kirn',
                     'label' => 'Kirn',
-                    'x' => 1,
-                    'y' => 3,
                     'supply' => 2,
                     'production' => 1,
                     'value' => 1,
                 ],
-                [
+                'L' => [
                     'id' => 'larrow',
                     'label' => 'Larrow',
-                    'x' => 2,
-                    'y' => 3,
                     'supply' => 2,
                     'production' => 0,
                     'value' => 1,
                 ],
             ],
-            'edges' => [
+        ],
+        'maps/twovalleys.json' => [
+            'id' => 'twovalleys',
+            'label' => 'Two Valleys',
+            'notes' => '5x3 grid with three empty cells; 14 connections, average degree 2.33, diameter 6. Two valleys of six locations each, joined only through Ferrygate: take it out and the map is two boards. It exists to ask what a choke point does. An Empire network that spans both valleys runs through Ferrygate, so the rebels can cut it in two by winning one location rather than a ring of them, and whoever holds the crossing decides whether the Empire fights one war or two. Every location supplies 2 and is worth 1, as on grid12. One producer in each valley, Dunmarrow in the west and Ironwick in the east, two steps apart through Ferrygate, so the Empire starts on one and must take the crossing to reach the other.',
+            'grid' => [
                 [
-                    'ashford',
-                    'belmar',
+                    'A',
+                    'B',
+                    '-',
+                    'G',
+                    'H',
                 ],
                 [
-                    'belmar',
-                    'coldwater',
+                    'C',
+                    'D',
+                    'F',
+                    'I',
+                    'J',
                 ],
                 [
-                    'draymoor',
-                    'everlan',
+                    'E',
+                    'L',
+                    '-',
+                    '-',
+                    'K',
                 ],
-                [
-                    'everlan',
-                    'fenn',
+            ],
+            'towns' => [
+                'A' => [
+                    'id' => 'aldmere',
+                    'label' => 'Aldmere',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'gallow',
-                    'harrow',
+                'B' => [
+                    'id' => 'brindle',
+                    'label' => 'Brindle',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'harrow',
-                    'ilmen',
+                'C' => [
+                    'id' => 'cresswold',
+                    'label' => 'Cresswold',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'joss',
-                    'kirn',
+                'D' => [
+                    'id' => 'dunmarrow',
+                    'label' => 'Dunmarrow',
+                    'supply' => 2,
+                    'production' => 1,
+                    'value' => 1,
                 ],
-                [
-                    'kirn',
-                    'larrow',
+                'E' => [
+                    'id' => 'ebbing',
+                    'label' => 'Ebbing',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'ashford',
-                    'draymoor',
+                'L' => [
+                    'id' => 'lowfold',
+                    'label' => 'Lowfold',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'draymoor',
-                    'gallow',
+                'F' => [
+                    'id' => 'ferrygate',
+                    'label' => 'Ferrygate',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'gallow',
-                    'joss',
+                'G' => [
+                    'id' => 'greyhallow',
+                    'label' => 'Greyhallow',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'belmar',
-                    'everlan',
+                'H' => [
+                    'id' => 'hollin',
+                    'label' => 'Hollin',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'everlan',
-                    'harrow',
+                'I' => [
+                    'id' => 'ironwick',
+                    'label' => 'Ironwick',
+                    'supply' => 2,
+                    'production' => 1,
+                    'value' => 1,
                 ],
-                [
-                    'harrow',
-                    'kirn',
+                'J' => [
+                    'id' => 'jessel',
+                    'label' => 'Jessel',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
-                [
-                    'coldwater',
-                    'fenn',
-                ],
-                [
-                    'fenn',
-                    'ilmen',
-                ],
-                [
-                    'ilmen',
-                    'larrow',
+                'K' => [
+                    'id' => 'keldby',
+                    'label' => 'Keldby',
+                    'supply' => 2,
+                    'production' => 0,
+                    'value' => 1,
                 ],
             ],
         ],
@@ -359,6 +401,28 @@ final class Material
             'first_player' => 'insurgency',
             'empire_wins_ties' => true,
             'supply_per_troop' => 2,
+            'production_cost' => 1,
+        ],
+        'scenarios/twovalleys.json' => [
+            'id' => 'twovalleys',
+            'label' => 'Two Valleys',
+            'notes' => 'Baseline\'s parameters on the Two Valleys map, and nothing else changed, so any difference in a measurement is the map\'s. The Empire starts with 3 troops on Dunmarrow, the west valley\'s producer, and 1 on Brindle beside it: the same four troops as baseline\'s Everlan and Belmar, and for the same reason. Dunmarrow and Brindle supply 2 each, so four troops is exactly the network\'s ceiling on turn one, and a fifth would starve and score for the rebels. Brindle is the neighbour that does not face Ferrygate, so the crossing is open to whoever reaches it first.',
+            'map' => 'twovalleys',
+            'unit' => 'infantry',
+            'hand_size' => 3,
+            'deck' => [
+                'influence0' => 24,
+                'influence1' => 36,
+            ],
+            'empire_start' => [
+                'dunmarrow' => 3,
+                'brindle' => 1,
+            ],
+            'first_player' => 'insurgency',
+            'empire_wins_ties' => true,
+            'location_value' => false,
+            'rebels_hold_cards' => false,
+            'supply_per_troop' => 1,
             'production_cost' => 1,
         ],
     ];

@@ -65,27 +65,20 @@
   z-index: 2;
 }
 
-#iaw-roads {
+#iaw-tiles {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-}
-#iaw-roads line {
-  stroke: rgb(56.862745098%, 56.862745098%, 60.3137254902%);
-  stroke-width: 5;
-  stroke-linecap: round;
-}
-#iaw-roads #iaw-roads-edges {
-  filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.3));
+  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.35));
 }
 
 .iaw-town {
   position: absolute;
-  transform: translate(-50%, -50%);
   width: 120px;
-  height: 104px;
+  height: 120px;
   box-sizing: border-box;
-  padding: 28px 8px 4px;
+  background: #f6f1e6;
+  box-shadow: inset 0 0 0 1px rgb(84.8235294118%, 76.3921568627%, 57.8431372549%);
+  padding: 28px 8px 20px;
   overflow: hidden;
   --art-fill: #fff;
   --art-stroke: #000;
@@ -93,24 +86,52 @@
   font-size: 11px;
   line-height: 1.3;
   cursor: default;
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35));
+}
+.iaw-town.in-network {
+  background: rgb(85.568627451%, 80.5490196078%, 84.7058823529%);
+}
+.iaw-town::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border: 0 solid #6b3fa0;
+}
+.iaw-town.net-n::after {
+  border-top-width: 3px;
+}
+.iaw-town.net-e::after {
+  border-right-width: 3px;
+}
+.iaw-town.net-s::after {
+  border-bottom-width: 3px;
+}
+.iaw-town.net-w::after {
+  border-left-width: 3px;
+}
+.iaw-town.net-short::after {
+  border-color: #c0392b;
 }
 .iaw-town.selectable {
   --art-fill: rgb(82.7058823529%, 91.3176470588%, 100%);
   --art-stroke: #0a84ff;
   cursor: pointer;
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 9px rgba(10, 132, 255, 0.95)) drop-shadow(0 0 9px rgba(10, 132, 255, 0.8));
+  outline: 4px solid rgba(10, 132, 255, 0.9);
+  outline-offset: -4px;
 }
 .iaw-town.starve-choice {
   --art-fill: rgb(97.2470588235%, 86.8%, 86.2352941176%);
   --art-stroke: #a01b13;
   cursor: pointer;
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 9px rgba(216, 68, 60, 0.95)) drop-shadow(0 0 9px rgba(216, 68, 60, 0.8));
+  outline: 4px solid rgba(216, 68, 60, 0.95);
+  outline-offset: -4px;
 }
 .iaw-town.selected {
   --art-fill: rgb(67.3333333333%, 83.6%, 100%);
   --art-stroke: rgb(0%, 36.8099239696%, 73.9215686275%);
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 15px rgb(10, 132, 255)) drop-shadow(0 0 9px rgba(10, 132, 255, 0.9));
+  outline: 6px solid rgb(0%, 36.8099239696%, 73.9215686275%);
+  outline-offset: -6px;
 }
 .iaw-town.empire-held {
   --art-fill: rgb(81.4274509804%, 75.9058823529%, 88.0784313725%);
@@ -123,14 +144,33 @@
 .iaw-town.army-hover {
   --art-fill: rgb(82.5882352941%, 77.4117647059%, 88.8235294118%);
   --art-stroke: #6b3fa0;
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 9px rgba(107, 63, 160, 0.95)) drop-shadow(0 0 9px rgba(107, 63, 160, 0.8));
+  background: rgb(71.9411764706%, 63.0980392157%, 77.8431372549%);
+}
+.iaw-town.army-hover::after {
+  border-color: rgb(32.3643717577%, 19.0556581377%, 48.3953222545%);
+}
+.iaw-town.army-hover.net-n::after {
+  border-top-width: 6px;
+}
+.iaw-town.army-hover.net-e::after {
+  border-right-width: 6px;
+}
+.iaw-town.army-hover.net-s::after {
+  border-bottom-width: 6px;
+}
+.iaw-town.army-hover.net-w::after {
+  border-left-width: 6px;
 }
 
 .iaw-town-frame {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 120px;
+  height: 104px;
   pointer-events: none;
   z-index: 0;
+  filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.25));
 }
 .iaw-town-frame svg {
   display: block;
@@ -144,6 +184,19 @@
 .iaw-town > *:not(.iaw-town-frame) {
   position: relative;
   z-index: 1;
+}
+
+.iaw-town > .iaw-town-supply {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  z-index: 3;
+  font: bold 11px/1 sans-serif;
+  color: #2b2b2b;
+}
+.iaw-town > .iaw-town-supply.denied {
+  color: #999;
+  text-decoration: line-through;
 }
 
 .iaw-town-name {
@@ -303,8 +356,8 @@
 .iaw-town.resolving {
   --art-fill: rgb(95.4117647059%, 78%, 77.0588235294%);
   --art-stroke: #a01b13;
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 12px rgb(216, 68, 60)) drop-shadow(0 0 20px rgba(216, 68, 60, 0.9));
-  z-index: 3;
+  outline: 6px solid #d8443c;
+  outline-offset: -6px;
 }
 
 .iaw-pile-line {
@@ -343,14 +396,46 @@
 .iaw-town-overlay:not(.ghost) .iaw-chip {
   animation: iaw-chip-pulse 1.5s ease-in-out infinite;
 }
-.iaw-town-overlay.ghost {
+.iaw-town-overlay.ghost .iaw-chip {
   opacity: 0.55;
   filter: grayscale(0.5);
+}
+.iaw-town-overlay.ghost .iaw-chip.iaw-chip-pawn {
+  opacity: 0.8;
+  filter: none;
 }
 
 @keyframes iaw-chip-pulse {
   50% {
     transform: translateY(-2px) scale(1.1);
+  }
+}
+.iaw-chip.iaw-chip-pawn {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  position: relative;
+  top: -6px;
+  --art-fill: #6b3fa0;
+  --art-stroke: rgb(17.9697529236%, 10.5803218148%, 26.8706585773%);
+}
+.iaw-chip.iaw-chip-pawn svg {
+  width: 14px;
+  height: 19px;
+}
+
+#iaw-board.attention .iaw-town-overlay.ghost > *,
+#iaw-board.attention #iaw-ghost-arrows .iaw-move-arrow,
+#iaw-board.attention #iaw-ghost-arrows .iaw-move-count {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iaw-attention 1.2s ease-in-out infinite;
+}
+
+@keyframes iaw-attention {
+  50% {
+    transform: scale(2);
   }
 }
 .iaw-chip {
@@ -426,6 +511,30 @@
   font-weight: normal;
   font-variant-numeric: tabular-nums;
   opacity: 0.9;
+}
+
+#iaw-card-counts {
+  display: grid;
+  row-gap: 3px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+#iaw-card-counts > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.iaw-card-counts-label {
+  min-width: 70px;
+  color: #555;
+}
+
+.iaw-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-weight: bold;
 }
 
 .iaw-phases {
@@ -578,16 +687,23 @@
 }
 
 #iaw-ghost-arrows .iaw-move-arrow {
-  stroke: #999;
+  stroke: rgb(70.9803921569%, 62.3529411765%, 81.3725490196%);
   stroke-width: 6;
-  stroke-linecap: round;
-  opacity: 0.5;
 }
-#iaw-ghost-arrows .iaw-move-count {
-  fill: #777;
-  font-size: 12px;
+#iaw-ghost-arrows .iaw-move-count circle {
+  fill: #fff;
+  stroke: rgb(70.9803921569%, 62.3529411765%, 81.3725490196%);
+  stroke-width: 2;
+}
+#iaw-ghost-arrows .iaw-move-count text {
+  fill: #555;
+  font-size: 11px;
   font-weight: bold;
   text-anchor: middle;
+}
+
+#iaw-arrowhead-ghost path {
+  fill: rgb(70.9803921569%, 62.3529411765%, 81.3725490196%);
 }
 
 .iaw-flash {
@@ -1136,6 +1252,19 @@
   text-align: center;
 }
 
+.iaw-legend-network {
+  display: inline-flex;
+  border: 2px solid #6b3fa0;
+}
+.iaw-legend-network span {
+  width: 16px;
+  height: 16px;
+  background: rgb(85.568627451%, 80.5490196078%, 84.7058823529%);
+}
+.iaw-legend-network span + span {
+  box-shadow: inset 1px 0 0 rgb(84.8235294118%, 76.3921568627%, 57.8431372549%);
+}
+
 .iaw-legend-art {
   display: inline-block;
   width: 34px;
@@ -1159,7 +1288,12 @@
 .iaw-town.drag-over {
   --art-fill: rgb(67.3333333333%, 83.6%, 100%);
   --art-stroke: rgb(0%, 36.8099239696%, 73.9215686275%);
-  filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 15px rgb(10, 132, 255)) drop-shadow(0 0 9px rgba(10, 132, 255, 0.9));
+  outline: 6px solid rgb(0%, 36.8099239696%, 73.9215686275%);
+  outline-offset: -6px;
+}
+
+.iaw-troops[draggable=true] {
+  cursor: grab;
 }
 
 .iaw-card.dragging {
@@ -1236,17 +1370,19 @@
 }
 #iaw-move-arrows .iaw-move-arrow {
   stroke: #6b3fa0;
-  stroke-width: 8;
-  stroke-linecap: round;
+  stroke-width: 7;
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
 }
-#iaw-move-arrows .iaw-move-count {
+#iaw-move-arrows .iaw-move-count circle {
+  fill: #fff;
+  stroke: #6b3fa0;
+  stroke-width: 2;
+}
+#iaw-move-arrows .iaw-move-count text {
   fill: #6b3fa0;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: bold;
   text-anchor: middle;
-  paint-order: stroke;
-  stroke: #fff;
-  stroke-width: 3;
 }
 
 #iaw-arrowhead path {
@@ -1280,16 +1416,6 @@
   line-height: 1;
 }
 
-#iaw-roads-edges line.supplied {
-  stroke: #6b3fa0;
-  stroke-width: 8;
-}
-
-#iaw-roads-edges line.army-hover {
-  stroke: rgb(56.0193440605%, 39.3370262903%, 76.1139541018%);
-  stroke-width: 11;
-}
-
 .iaw-contribution.denied {
   background: none;
   color: #999;
@@ -1297,28 +1423,29 @@
 }
 
 /********* narrow screens: swipe between the map and everything else *********/
-#iaw-shell {
-  container-type: inline-size;
+#iaw-shell.iaw-narrow #iaw-table {
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  padding-bottom: 8px;
+}
+#iaw-shell.iaw-narrow #iaw-board-area {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+#iaw-shell.iaw-narrow #iaw-side-area {
+  flex: 0 0 calc(100% - 30px);
+  min-width: 0;
+  max-width: none;
+  scroll-snap-align: end;
 }
 
-@container (max-width: 700px) {
-  #iaw-table {
-    gap: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    padding-bottom: 8px;
-  }
-  #iaw-board-area {
-    flex: 0 0 auto;
-    scroll-snap-align: start;
-  }
-  #iaw-side-area {
-    flex: 0 0 calc(100% - 30px);
-    min-width: 0;
-    max-width: none;
-  }
-  #iaw-side-area {
-    scroll-snap-align: end;
-  }
+#iaw-shell.iaw-stacked #iaw-table {
+  flex-direction: column;
+}
+#iaw-shell.iaw-stacked #iaw-side-area {
+  flex: 0 0 auto;
+  width: var(--iaw-board-width);
+  max-width: none;
 }
