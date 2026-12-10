@@ -57,9 +57,31 @@
         "name": "MonoLoc",
         "description": "The Imperial Monolith, playing for ground: it sends single troops to claim every open location it can certainly hold. The strongest Empire bot when locations score.",
         "tmdisplay": "MonoLoc bot"
+      },
+      "5": {
+        "name": "GPT",
+        "description": "MonoLoc with its biggest choices made by a small trained neural network: what to resolve (gambles included), which locations to claim and with how many troops, and where the army goes. Twelve Towns with locations scoring only.",
+        "tmdisplay": "GPT bot",
+        "nobeginner": true
       }
     },
     "default": 0,
+    "startcondition": {
+      "5": [
+        {
+          "type": "otheroption",
+          "id": 106,
+          "value": 0,
+          "message": "The GPT bot was trained on Twelve Towns and can only play that map."
+        },
+        {
+          "type": "otheroption",
+          "id": 103,
+          "value": 1,
+          "message": "The GPT bot was trained with locations scoring: choose Scoring: Presence and locations."
+        }
+      ]
+    },
     "displaycondition": [
       {
         "type": "maxplayers",
@@ -91,9 +113,31 @@
         "name": "Mist2",
         "description": "Mist, leading with the richest garrison it can reach instead of the safest one.",
         "tmdisplay": "Mist2 bot"
+      },
+      "3": {
+        "name": "GPT",
+        "description": "A small neural network trained by playing against itself, choosing every resolution and every card. Twelve Towns with locations scoring only.",
+        "tmdisplay": "GPT rebels",
+        "nobeginner": true
       }
     },
     "default": 0,
+    "startcondition": {
+      "3": [
+        {
+          "type": "otheroption",
+          "id": 106,
+          "value": 0,
+          "message": "The GPT bot was trained on Twelve Towns and can only play that map."
+        },
+        {
+          "type": "otheroption",
+          "id": 103,
+          "value": 1,
+          "message": "The GPT bot was trained with locations scoring: choose Scoring: Presence and locations."
+        }
+      ]
+    },
     "displaycondition": [
       {
         "type": "maxplayers",

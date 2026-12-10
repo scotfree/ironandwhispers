@@ -7,6 +7,7 @@
  *   php tests/selfplay.php 200 glob heuristic     # the old rebel bot
  *   php tests/selfplay.php 200 monoloc mist2 locations   # with location value (option 103)
  *   php tests/selfplay.php 200 monoloc mist2 locations twovalleys   # on Two Valleys (option 106)
+ *   php tests/selfplay.php 200 gpt gpt locations  # the GPT bots (Twelve Towns, locations only)
  *
  * After the two bots, the words may come in any order: `locations` turns on
  * option 103, and a scenario id from Game::SCENARIO_FOR_MAP picks the map.
@@ -39,12 +40,14 @@ $bot = match ($botName) {
     'glob2' => Game::BOT_GLOB2,
     'monolith' => Game::BOT_MONOLITH,
     'monoloc' => Game::BOT_MONOLOC,
+    'gpt' => Game::BOT_GPT,
     default => Game::BOT_GLOB,
 };
 $rebelName = (string) ($argv[3] ?? 'mist');
 $rebel = match ($rebelName) {
     'heuristic' => Game::REBEL_HEURISTIC,
     'mist2' => Game::REBEL_MIST2,
+    'gpt' => Game::REBEL_GPT,
     default => Game::REBEL_MIST,
 };
 $words = array_slice($argv, 4);

@@ -46,6 +46,11 @@ class Game extends \Bga\GameFramework\Table
      * MonoLoc is the Monolith playing for ground (Bots::monolocEmpireTurn),
      * for location scoring (option 103), where the Monolith wins almost
      * nothing: it claims every open location a single troop can hold.
+     * GPT is MonoLoc with three choices made by a small trained transformer
+     * (Bots::gptEmpireTurn, Gpt.php): what to resolve, gambles included, what
+     * to claim and with how many, and where the army goes. Trained against
+     * the rebel GPT on Twelve Towns with locations scoring, and offered only
+     * there (gameoptions.jsonc, startcondition).
      */
     public const OPT_BOT = 101;
     public const BOT_GLOB = 0;
@@ -53,6 +58,7 @@ class Game extends \Bga\GameFramework\Table
     public const BOT_GLOB2 = 2;
     public const BOT_MONOLITH = 3;
     public const BOT_MONOLOC = 4;
+    public const BOT_GPT = 5;
 
     /**
      * Which Insurgency bot a solo game plays against.
@@ -65,12 +71,15 @@ class Game extends \Bga\GameFramework\Table
      * self-play, where Heuristic loses about 63% of them, so Mist is the
      * default and Heuristic is kept as the port's reference implementation.
      * Mist2 leads with the richest garrison in reach rather than the safest
-     * one — see issue #18 and Bots::mist2LeadTarget.
+     * one — see issue #18 and Bots::mist2LeadTarget. GPT is a small trained
+     * transformer making the whole turn (Gpt::rebelTurn), trained by self-play
+     * on Twelve Towns with locations scoring and offered only there.
      */
     public const OPT_REBEL_BOT = 102;
     public const REBEL_MIST = 0;
     public const REBEL_HEURISTIC = 1;
     public const REBEL_MIST2 = 2;
+    public const REBEL_GPT = 3;
 
     /**
      * Whether winning a resolution also scores the town's value (issue #1).
@@ -1033,6 +1042,7 @@ class Game extends \Bga\GameFramework\Table
             return match ($insurgencyBot) {
                 self::REBEL_HEURISTIC => Bots::insurgencyTurn($this->scenario(), $towns, $hand),
                 self::REBEL_MIST2 => Bots::mist2InsurgencyTurn($this->scenario(), $towns, $hand),
+                self::REBEL_GPT => Gpt::rebelTurn($this->scenario(), $towns, $hand),
                 default => Bots::mistInsurgencyTurn($this->scenario(), $towns, $hand),
             };
         }
@@ -1042,6 +1052,7 @@ class Game extends \Bga\GameFramework\Table
             self::BOT_GLOB2 => Bots::glob2EmpireTurn($this->scenario(), $towns),
             self::BOT_MONOLITH => Bots::monolithEmpireTurn($this->scenario(), $towns),
             self::BOT_MONOLOC => Bots::monolocEmpireTurn($this->scenario(), $towns),
+            self::BOT_GPT => Bots::gptEmpireTurn($this->scenario(), $towns),
             default => Bots::globEmpireTurn($this->scenario(), $towns),
         };
     }

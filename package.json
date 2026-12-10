@@ -5,7 +5,7 @@
    "main": "modules/js/Game.js",
    "scripts": {
      "build:text": "node tools/build-text.mjs",
-    "build:material": "node tools/build-material.mjs",
+    "build:material": "node tools/build-material.mjs && node tools/build-gpt-weights.mjs",
      "build:art": "node tools/sync-rules-art.mjs",
      "build:ts": "rollup -c",
      "build:scss": "sass --no-source-map src/scss/Game.scss ironandwhispers.css",

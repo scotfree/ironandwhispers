@@ -1793,6 +1793,182 @@ final class Bots
     }
 
     /**
+     * The Empire GPT: MonoLoc with three choices handed to a trained model.
+     *
+     * Ported from ClaimingMonoLoc in gpt/empire_policy.py, the specification.
+     * The model chooses which location to resolve — a gamble included, which
+     * MonoLoc never takes — which open locations to claim and with how many
+     * troops (up to GPT_MAX_CLAIMS picks, a repeat sends a second), and where
+     * the army goes. MonoLoc does everything else: withdrawal, gathering,
+     * pickets, building, losses. A gamble is not applied to the plan, since the
+     * bot cannot know how the hidden cards fall: the garrison holds still and
+     * nothing is built there. Parity is pinned by tests/test_gpt.php.
+     *
+     * @param array<string, array> $towns
+     * @return array{produce: array<string, int>, moves: array<int, array{from: string, to: string, count: int}>, resolve: ?string, disband: array<string, int>}
+     */
+    public static function gptEmpireTurn(Scenario $scenario, array $towns, ?GptChooser $chooser = null): array
+    {
+        $chooser ??= new GptChooser();
+        $chooser->begin($scenario, $towns);
+        $board = $towns;
+
+        $occupied = [];
+        foreach ($board as $townId => $town) {
+            if (!$town['resolved'] && (int) $town['troops'] > 0) {
+                $occupied[] = (string) $townId;
+            }
+        }
+        sort($occupied);
+        $resolve = $chooser->pick(array_merge([null], $occupied));
+
+        $gamble = null;
+        if ($resolve !== null) {
+            $certain = Rules::troopPresence((int) $board[$resolve]['troops'], $scenario->unitPresence())
+                >= self::globWorstCase($scenario, $board[$resolve]);
+            if ($certain) {
+                $board = self::globApplyResolution($board, $resolve);
+            } else {
+                $gamble = $resolve;
+            }
+        }
+
+        $standing = $board;
+        $moves = self::monolithMoves($scenario, $board, true, $chooser, $gamble);
+        $produce = self::monolithProduction($scenario, $standing, $board);
+        if ($gamble !== null) {
+            // _hold: nothing marches out of a fight whose outcome is unknown
+            $moves = array_values(array_filter($moves, static fn(array $m) => $m['from'] !== $gamble));
+            unset($produce[$gamble]);
+        }
+        foreach ($produce as $townId => $count) {
+            $board[$townId]['troops'] += $count;
+        }
+
+        return [
+            'produce' => $produce,
+            'moves' => $moves,
+            'resolve' => $resolve,
+            'disband' => self::globDisband($scenario, $board),
+        ];
+    }
+
+    /** ClaimingMonoLoc: how many claims the model may make in one turn. */
+    private const GPT_MAX_CLAIMS = 4;
+
+    /**
+     * ClaimingMonoLoc._claim: the model's picks, one troop each, until it stops.
+     */
+    private static function gptClaims(
+        Scenario $scenario, array &$board, callable $available, callable $commit,
+        GptChooser $chooser, ?string $gamble,
+    ): void {
+        for ($n = 0; $n < self::GPT_MAX_CLAIMS; $n++) {
+            $legal = self::gptLegalClaims($scenario, $board, $available, $gamble);
+            if (!$legal) {
+                return;
+            }
+            $targets = array_keys($legal);
+            sort($targets);
+            $target = $chooser->pick(array_merge([null], $targets));
+            if ($target === null || !$commit($legal[$target], $target, 1)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * ClaimingMonoLoc.legal_claims: target => the source its troop would come from.
+     *
+     * MonoLoc's conditions on the source and none on the target beyond being
+     * open and not the army's own town.
+     *
+     * @return array<string, string>
+     */
+    private static function gptLegalClaims(
+        Scenario $scenario, array $board, callable $available, ?string $gamble,
+    ): array {
+        $army = self::monolithArmyTown($board);
+        $out = [];
+        foreach ($board as $targetId => $target) {
+            $targetId = (string) $targetId;
+            if ($target['resolved'] || $targetId === $army) {
+                continue;
+            }
+            $best = null;
+            $bestKey = null;
+            foreach ($target['neighbors'] as $src) {
+                $src = (string) $src;
+                if ($src === $gamble) {
+                    continue;
+                }
+                $source = $board[$src];
+                $keep = $source['resolved'] ? 0 : 1;
+                if ($available($src) - $keep < 1) {
+                    continue;
+                }
+                if (!self::monolithSafeWith($scenario, $board, $src, (int) $source['troops'] - 1)) {
+                    continue;
+                }
+                if (self::monolocStarves($scenario, $board, $src, $targetId)) {
+                    continue;
+                }
+                $key = [$available($src), $src];        // the deepest source, as MonoLoc
+                if ($bestKey === null || $key > $bestKey) {
+                    $best = $src;
+                    $bestKey = $key;
+                }
+            }
+            if ($best !== null) {
+                $out[$targetId] = $best;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * SteeredMonoLoc._march_the_army: stay or step to a neighbour, as the model chooses.
+     *
+     * Choosing what MonoLoc would have done is MonoLoc's move exactly,
+     * retreats and all; anything else moves the whole army bar a troop left
+     * on ground already won.
+     */
+    private static function gptMarchTheArmy(
+        Scenario $scenario, array &$board, string $army, callable $available, callable $commit,
+        GptChooser $chooser,
+    ): string {
+        $shadow = $board;
+        $dryCommit = static function (string $src, string $dst, int $quantity)
+            use (&$shadow, $available): bool {
+            if ($quantity <= 0 || $quantity > $available($src)) {
+                return false;
+            }
+            $shadow[$src]['troops'] -= $quantity;
+            $shadow[$dst]['troops'] += $quantity;
+            return true;
+        };
+        $default = self::monolithMarchTheArmy($scenario, $shadow, $army, $available, $dryCommit, true);
+
+        $neighbors = array_map('strval', $board[$army]['neighbors']);
+        sort($neighbors);
+        $chosen = $chooser->pick(array_merge([$army], $neighbors));
+
+        if ($chosen === $default) {
+            return self::monolithMarchTheArmy($scenario, $board, $army, $available, $commit, true);
+        }
+        if ($chosen === $army) {
+            return $army;
+        }
+        $here = $board[$army];
+        $keep = ($here['resolved'] && $here['winner'] === Rules::EMPIRE) ? 1 : 0;
+        $moving = $available($army) - $keep;
+        if ($moving > 0 && $commit($army, $chosen, $moving)) {
+            return $chosen;
+        }
+        return $army;
+    }
+
+    /**
      * @param array<string, array> $towns
      * @param bool $claims MonoLoc rather than the Monolith
      */
@@ -1929,8 +2105,10 @@ final class Bots
      * @param array<string, array> $board mutated as moves are committed
      * @return array<int, array{from: string, to: string, count: int}>
      */
-    private static function monolithMoves(Scenario $scenario, array &$board, bool $claims): array
-    {
+    private static function monolithMoves(
+        Scenario $scenario, array &$board, bool $claims,
+        ?GptChooser $chooser = null, ?string $gamble = null,
+    ): array {
         $origin = [];
         foreach ($board as $townId => $town) {
             $origin[$townId] = (int) $town['troops'];
@@ -1960,10 +2138,16 @@ final class Bots
 
         self::monolithWithdrawTheExposed($scenario, $board, $army, $available, $commit);
         if ($claims) {
-            self::monolocClaim($scenario, $board, $available, $commit);
+            if ($chooser !== null) {
+                self::gptClaims($scenario, $board, $available, $commit, $chooser, $gamble);
+            } else {
+                self::monolocClaim($scenario, $board, $available, $commit);
+            }
             $army = self::monolithArmyTown($board) ?? $army;
         }
-        $army = self::monolithMarchTheArmy($scenario, $board, $army, $available, $commit, $claims);
+        $army = $chooser !== null
+            ? self::gptMarchTheArmy($scenario, $board, $army, $available, $commit, $chooser)
+            : self::monolithMarchTheArmy($scenario, $board, $army, $available, $commit, $claims);
         self::monolithGather($scenario, $board, $army, $available, $commit, $claims);
         self::monolithPicket($scenario, $board, $army, $available, $commit, $claims);
         return $moves;

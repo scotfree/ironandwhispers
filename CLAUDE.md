@@ -659,6 +659,20 @@ through the encoding and both losses and trains it: a clone agrees with MonoLoc 
 of choices and wins 30% against Mist2 where MonoLoc wins 41%; short policy-gradient runs have
 not moved it. `main`'s `.gitignore` hides `gpt/`; that branch lifts the rule.
 
+**Both GPT bots are game options** (2026-12-10, branch `gpt-rebels`, deployed to Studio from
+`gpt-bga` = `gpt-rebels` + `grid-maps`): option 101 value 5 is the Empire GPT (MonoLoc with what to
+resolve, gambles included, what to claim and where the army goes chosen by the model —
+`Bots::gptEmpireTurn`), option 102 value 3 the rebel GPT (`Gpt::rebelTurn`, the whole turn). Each is
+~1,500 weights trained by self-play in `gpt/selfplay.py`; `gpt/weights/*.json` are the shipped
+weights, compiled into `modules/php/GptWeights.php` by `tools/build-gpt-weights.mjs`, and
+`tests/test_gpt.php` pins the PHP to the Python decision for decision on 350 positions a side (`python
+-m gpt.parity` regenerates the fixtures after new weights). **Twelve Towns with locations scoring
+only**, enforced by `startcondition`: a town's identity is its token's position, so the models know
+one map, and they were trained with option 103 on. Measured in PHP self-play, 300 games: the rebel GPT
+beats MonoLoc 13.0 to 3.4, the Empire GPT plays Mist2 level (7.1 to 7.1), and GPT against GPT is level.
+The rebel GPT plays against MonoLoc to the end of the deck, about 20 rounds, piling the last cards on
+one location it never resolves; a person facing it gets a long game.
+
 **Not new mechanics, for now** (2026-09-23). The game reads as close to playable, and the
 balance hole five logged games keep showing — a human Empire that concentrates and declines
 every contested location holds the rebels' *scored* total near zero — is parked rather than
