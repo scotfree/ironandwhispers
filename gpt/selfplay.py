@@ -1,0 +1,428 @@
+"""Self-play: the rebel GPT and the Empire GPT trained against each other.
+
+    sim/.venv/bin/python -m gpt.selfplay --name sp1 --rebel gpt/runs/smoke2/latest.json --minutes 30
+
+    # carry on from where that left off, both sides' optimizers and baselines included
+    sim/.venv/bin/python -m gpt.selfplay --name sp2 --rebel gpt/runs/sp1/rebel_latest.json \\
+        --empire gpt/runs/sp1/empire_latest.json --minutes 120
+
+The rebels start from a checkpoint (resumed: optimizer and baseline too). The
+Empire starts from a checkpoint, or else from a clone of MonoLoc made here — it
+steers MonoLoc's resolution and army (`gpt/empire.py`) and nothing else.
+
+**Each side learns from a mix, not just from the other's current self.** Every
+step plays, for each side, half its games against the opponent's current model,
+a quarter against a frozen snapshot of the opponent (one is taken every
+`--snapshot-minutes`; the starting model is the first), and a quarter against a
+fixed bot — MonoLoc for the rebels, Mist2 for the Empire. The current-against-
+current half is shared: both sides learn from those games. Pure self-play can
+chase its own tail, each side learning to beat a habit the other then drops;
+the snapshots keep old habits beatable and the fixed bots keep each side honest
+against something that does not move.
+
+**Rewards are zero-sum and per turn.** After every turn the change in margin
+(rebels minus Empire) is credited to the most recent turn of each side: plus to
+the rebels', minus to the Empire's. So a turn earns what happened between it and
+the same side's next turn — its own move and the opponent's reply — exactly as
+`train.play_episode` does for the rebels alone. Anything scored before a side's
+first turn goes to that first turn, so each side's rewards sum to the final
+margin (with its sign).
+
+**The current-against-current number cannot say whether either side got
+better** — both moving together can leave it flat. The yardsticks can: each side
+against fixed bots, and the Empire against the rebels' *starting* model. They
+are played greedily (what would ship), every `--eval-minutes`, and choose each
+side's `*_best.json`: the rebels on their margin against MonoLoc, the Empire on
+its margin against Mist2. Every margin printed is **rebels minus Empire**, for
+both sides, so a falling number is the Empire doing better.
+
+Everything goes to `runs/<name>/`: `log.jsonl`, `{rebel,empire}_{best,latest,final}.json`,
+and `empire/clone.json` if the Empire was cloned here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing as mp
+import random
+import statistics as stats
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+from sim.config import load_scenario
+from sim.engine import (Side, apply_empire_turn, apply_insurgency_turn, new_game, play_game,
+                        prepare_turn, winner)
+
+from . import karpathy_numpy as KN
+from .empire import SteeredMonoLoc
+from .empire import vocabulary as empire_vocabulary
+from .empire_policy import EmpireChooser
+from .empire_policy import new_config as empire_config
+from .encoding import vocabulary as rebel_vocabulary
+from .experiment import Log, clone, parse_overrides
+from .policy import GptPolicy, load_checkpoint
+from .policy import new_config as rebel_config
+from .train import reinforce_loss
+
+RUNS = Path(__file__).resolve().parent / "runs"
+
+# Per-process state, built once by the pool initializer.
+_W: dict = {}
+
+
+def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_model: dict) -> None:
+    scenario = load_scenario(scenario_id, **overrides)
+    _W['scenario'] = scenario
+    _W['rebel_vocab'] = rebel_vocabulary(scenario)
+    _W['empire_vocab'] = empire_vocabulary(scenario)
+    _W['rebel_config'] = rebel_config(scenario, **rebel_model)
+    _W['empire_config'] = empire_config(scenario, **empire_model)
+
+
+# -- one game -----------------------------------------------------------------
+
+def make_rebel(spec, rng, greedy, record):
+    """`spec` is a bot name, or a weight vector for the rebel GPT."""
+    from sim.bots import INSURGENCY_BOTS
+    if isinstance(spec, str):
+        return INSURGENCY_BOTS[spec](rng), None
+    config = _W['rebel_config']
+    KN.set_weights(config, spec)
+    policy = GptPolicy(config=config, vocab=_W['rebel_vocab'], hand_size=_W['scenario'].hand_size,
+                       rng=rng, greedy=greedy, record=record)
+    return policy, policy
+
+
+def make_empire(spec, rng, greedy, record):
+    """`spec` is a bot name, or a weight vector for the Empire GPT."""
+    from sim.bots import EMPIRE_BOTS
+    if isinstance(spec, str):
+        return EMPIRE_BOTS[spec](rng), None
+    config = _W['empire_config']
+    KN.set_weights(config, spec)
+    chooser = EmpireChooser(config, _W['empire_vocab'], rng=rng, greedy=greedy, record=record)
+    return SteeredMonoLoc(chooser, rng), chooser
+
+
+def play_match(rebel_spec, empire_spec, rng, greedy=False, record=False) -> dict:
+    """One game. With `record`, each GPT side's documents and per-turn rewards come back.
+
+    Both sides may be the GPT in one game: each has its own config in the worker,
+    so the two never share weights.
+    """
+    scenario = _W['scenario']
+    rebel, rebel_writer = make_rebel(rebel_spec, rng, greedy, record)
+    empire, empire_writer = make_empire(empire_spec, rng, greedy, record)
+    state = new_game(scenario, rng)
+
+    rewards = {Side.INSURGENCY: [], Side.EMPIRE: []}
+    early = {Side.INSURGENCY: 0.0, Side.EMPIRE: 0.0}   # scored before a side's first turn
+    sign = {Side.INSURGENCY: 1.0, Side.EMPIRE: -1.0}
+    margin = 0.0
+
+    def credit(delta: float) -> None:
+        for side in rewards:
+            if rewards[side]:
+                rewards[side][-1] += sign[side] * delta
+            else:
+                early[side] += sign[side] * delta
+
+    for _ in range(2000):
+        prepare_turn(state)
+        if state.game_over:
+            break
+        side = state.to_move
+        rewards[side].append(early[side] if not rewards[side] else 0.0)
+        early[side] = 0.0
+        if side is Side.INSURGENCY:
+            apply_insurgency_turn(state, rebel.choose(state))
+        else:
+            apply_empire_turn(state, empire.choose(state))
+        now = state.scores[Side.INSURGENCY] - state.scores[Side.EMPIRE]
+        credit(now - margin)
+        margin = now
+
+    final = state.scores[Side.INSURGENCY] - state.scores[Side.EMPIRE]
+    credit(final - margin)                     # the end-of-game sweep
+    out = {"final": final, "rebels_won": winner(state) is Side.INSURGENCY,
+           "rounds": state.round_number}
+    if rebel_writer is not None and record:
+        out["rebel"] = {"documents": rebel_writer.documents, "rewards": rewards[Side.INSURGENCY]}
+    if empire_writer is not None and record:
+        out["empire"] = {"documents": empire_writer.documents, "rewards": rewards[Side.EMPIRE]}
+    return out
+
+
+def play_task(job: tuple) -> list[dict]:
+    """Training games: a list of (label, rebel spec, empire spec, learn rebel, learn empire)."""
+    seed, matches = job
+    rng = random.Random(seed)
+    out = []
+    for label, rebel_spec, empire_spec, learn_rebel, learn_empire in matches:
+        game = play_match(rebel_spec, empire_spec, rng, record=True)
+        if not learn_rebel:
+            game.pop("rebel", None)
+        if not learn_empire:
+            game.pop("empire", None)
+        game["label"] = label
+        out.append(game)
+    return out
+
+
+def eval_task(job: tuple) -> list[float]:
+    rebel_spec, empire_spec, seed, games = job
+    return [play_match(rebel_spec, empire_spec, random.Random(seed * 7919 + i), greedy=True)["final"]
+            for i in range(games)]
+
+
+def teacher_task(job: tuple) -> list[dict]:
+    """MonoLoc's turns against a rebel, written down as Empire documents."""
+    seed, games, rebel_spec = job
+    docs = []
+    for i in range(games):
+        rng = random.Random(seed * 7919 + i)
+        rebel, _ = make_rebel(rebel_spec, rng, greedy=False, record=False)
+        chooser = EmpireChooser(None, _W['empire_vocab'], rng=rng, record=True, teacher=True)
+        play_game(_W['scenario'], SteeredMonoLoc(chooser, rng), rebel, rng)
+        docs += chooser.documents
+    return docs
+
+
+# -- the driver ---------------------------------------------------------------
+
+class Side_:
+    """One learner: weights, optimizer, baseline, snapshots."""
+
+    def __init__(self, name, config, weights, lr, checkpoint=None):
+        self.name, self.config = name, config
+        self.weights = np.asarray(weights, dtype=float)
+        self.adam = KN.Adam(self.weights.size, learning_rate=lr)
+        self.rl = {"step": 0, "baseline": 0.0, "scale": 1.0, "games": 0, "best": None}
+        if checkpoint and "rl" in checkpoint:
+            self.rl.update(checkpoint["rl"])
+            self.rl["best"] = None        # a different yardstick from the run it came from
+            if "adam" in checkpoint:
+                self.adam.load_state(checkpoint["adam"])
+                self.adam.learning_rate = lr
+        self.initial = self.weights.copy()
+        self.snapshots = [self.weights.copy()]
+
+    def update(self, episodes, args) -> bool:
+        episodes = [e for e in episodes if any(d["steps"] for d in e["documents"])]
+        if not episodes:
+            return False
+        self.rl["step"] += 1
+        beta = args.entropy * max(0.0, 1 - self.rl["step"] / max(1, args.entropy_steps))
+        KN.zero_grads(self.config)
+        KN.set_weights(self.config, self.weights)
+        loss, returns = reinforce_loss(self.config, episodes, self.rl["baseline"], self.rl["scale"],
+                                       args.gamma, beta)
+        loss.backward()
+        self.weights = self.adam.step(self.weights, KN.get_grads(self.config))
+        self.rl["games"] += len(episodes)
+        if returns:
+            self.rl["baseline"] = 0.9 * self.rl["baseline"] + 0.1 * stats.mean(returns)
+            deviation = stats.pstdev(returns) if len(returns) > 1 else 1.0
+            self.rl["scale"] = max(0.5, 0.9 * self.rl["scale"] + 0.1 * max(deviation, 1e-3))
+        return True
+
+    def save(self, path: Path, args, model, evaluation=None) -> None:
+        record = {"side": self.name, "model": model, "scenario": args.scenario,
+                  "overrides": args.overrides, "weights": self.weights.tolist(),
+                  "adam": self.adam.state(), "rl": dict(self.rl)}
+        if evaluation is not None:
+            record["eval"] = evaluation
+        path.write_text(json.dumps(record))
+
+
+def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random) -> list[tuple]:
+    """This step's games: per side, half vs current, a quarter vs snapshots, a quarter vs a bot."""
+    half, quarter = games // 2, games // 4
+    matches = []
+    for _ in range(half):
+        matches.append(("R~E", rebel.weights, empire.weights, True, True))
+    for _ in range(quarter):
+        matches.append(("R~E.snap", rebel.weights, rng.choice(empire.snapshots), True, False))
+        matches.append(("R~monoloc", rebel.weights, "monoloc", True, False))
+        matches.append(("R.snap~E", rng.choice(rebel.snapshots), empire.weights, False, True))
+        matches.append(("mist2~E", "mist2", empire.weights, False, True))
+    return matches
+
+
+YARDSTICKS = [
+    # (label, rebel, empire) — "R" and "E" are the current models, "R0" the rebels' start
+    ("R vs monoloc", "R", "monoloc"),
+    ("R vs monolith", "R", "monolith"),
+    ("mist2 vs E", "mist2", "E"),
+    ("R0 vs E", "R0", "E"),
+    ("R vs E", "R", "E"),
+]
+
+# The same questions with MonoLoc in the Empire's seat, measured once at the start.
+REFERENCE = [
+    ("mist2 vs monoloc", "mist2", "monoloc"),
+    ("R0 vs monoloc", "R0", "monoloc"),
+]
+
+
+def yardsticks(pool, matchups, lookup: dict, games: int, seed: int, chunks: int) -> dict:
+    """Greedy margins (rebels minus Empire) for each (label, rebel, empire) matchup."""
+    jobs, labels = [], []
+    for label, r, e in matchups:
+        for c in range(chunks):
+            jobs.append((lookup.get(r, r), lookup.get(e, e), seed * 1009 + c * 131, games // chunks))
+            labels.append(label)
+    out: dict[str, list] = {}
+    for label, margins in zip(labels, pool.map(eval_task, jobs)):
+        out.setdefault(label, []).extend(margins)
+    return {k: {"margin": round(stats.mean(v), 3),
+                "se": round(stats.pstdev(v) / len(v) ** 0.5, 3),
+                "rebels_win": round(sum(m > 0 for m in v) / len(v), 3)} for k, v in out.items()}
+
+
+def show(tag: str, summary: dict) -> str:
+    return f"{tag}: " + "  ".join(f"{k} {v['margin']:+.2f}±{v['se']:.2f}" for k, v in summary.items())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--name", default="selfplay")
+    parser.add_argument("--scenario", default="baseline")
+    parser.add_argument("--set", action="append", default=["location_value=true"], metavar="KEY=VALUE")
+    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--rebel", required=True, help="the rebels' starting checkpoint (resumed)")
+    parser.add_argument("--empire", default=None,
+                        help="the Empire's starting checkpoint (resumed); default: clone MonoLoc")
+    parser.add_argument("--minutes", type=float, default=30.0)
+    parser.add_argument("--games", type=int, default=32, help="games per side per step")
+    parser.add_argument("--lr", type=float, default=0.0008)
+    parser.add_argument("--gamma", type=float, default=1.0)
+    parser.add_argument("--entropy", type=float, default=0.02)
+    parser.add_argument("--entropy-steps", type=int, default=400)
+    parser.add_argument("--snapshot-minutes", type=float, default=5.0)
+    parser.add_argument("--eval-minutes", type=float, default=5.0)
+    parser.add_argument("--eval-games", type=int, default=200)
+    parser.add_argument("--corpus-games", type=int, default=2000)
+    parser.add_argument("--clone-epochs", type=int, default=6)
+    parser.add_argument("--clone-batch", type=int, default=64)
+    parser.add_argument("--clone-lr", type=float, default=0.01)
+    args = parser.parse_args()
+    args.overrides = parse_overrides(args.set)
+
+    out_dir = RUNS / args.name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    log = Log(out_dir / "log.jsonl")
+    scenario = load_scenario(args.scenario, **args.overrides)
+
+    rebel_ck = load_checkpoint(args.rebel)
+    rebel_model = rebel_ck["model"]
+    empire_ck = load_checkpoint(args.empire) if args.empire else None
+    empire_model = empire_ck["model"] if empire_ck else dict(n_embd=8, n_head=2, n_layer=1, seed=0)
+
+    rebel = Side_("rebel", rebel_config(scenario, **rebel_model), rebel_ck["weights"], args.lr, rebel_ck)
+    e_config = empire_config(scenario, **empire_model)
+    empire_weights = empire_ck["weights"] if empire_ck else KN.get_weights(e_config)
+
+    started = time.time()
+    print(f"[{args.name}] rebel {rebel.weights.size} params, empire {KN.get_weights(e_config).size} "
+          f"params, {args.workers} workers, {args.overrides}", flush=True)
+    log.write(phase="start", args={k: v for k, v in vars(args).items()})
+
+    mp.set_start_method("spawn", force=True)
+    with mp.Pool(args.workers, initializer=worker_init,
+                 initargs=(args.scenario, args.overrides, rebel_model, empire_model)) as pool:
+
+        if empire_ck is None:
+            print(f"  cloning MonoLoc: {args.corpus_games} games against mist2 and the rebel GPT...",
+                  flush=True)
+            per = args.corpus_games // (2 * args.workers)
+            jobs = [(w, per, "mist2") for w in range(args.workers)]
+            jobs += [(100 + w, per, rebel.weights) for w in range(args.workers)]
+            documents = [d for chunk in pool.map(teacher_task, jobs) for d in chunk
+                         if any(len(s["legal"]) > 1 for s in d["steps"])]
+            print(f"  {len(documents)} documents with a real choice", flush=True)
+            clone_args = SimpleNamespace(clone_lr=args.clone_lr, clone_batch=args.clone_batch,
+                                         clone_epochs=args.clone_epochs, model=empire_model,
+                                         scenario=args.scenario, overrides=args.overrides)
+            (out_dir / "empire").mkdir(exist_ok=True)
+            empire_weights = clone(e_config, documents, log, clone_args, out_dir / "empire")
+
+        empire = Side_("empire", e_config, empire_weights, args.lr, empire_ck)
+
+        reference = yardsticks(pool, REFERENCE, {"R0": rebel.initial}, args.eval_games, 0,
+                               args.workers)
+        log.write(phase="reference", **reference)
+        print("  " + show("reference (MonoLoc as the Empire)", reference), flush=True)
+
+        def checkpoint(tag: str, summary: dict | None = None) -> None:
+            rebel.save(out_dir / f"rebel_{tag}.json", args, rebel_model, summary)
+            empire.save(out_dir / f"empire_{tag}.json", args, empire_model, summary)
+
+        def measure(step: int, tag: str | None = None) -> dict:
+            lookup = {"R": rebel.weights, "R0": rebel.initial, "E": empire.weights}
+            summary = yardsticks(pool, YARDSTICKS, lookup, args.eval_games, step + 1, args.workers)
+            log.write(phase="eval", step=step, tag=tag, minutes=round((time.time() - started) / 60, 2),
+                      **summary)
+            print("  " + show(f"eval {tag or step}", summary), flush=True)
+            # each side's best is chosen on its own margin against a fixed bot
+            for side, model, value in ((rebel, rebel_model, summary["R vs monoloc"]["margin"]),
+                                       (empire, empire_model, -summary["mist2 vs E"]["margin"])):
+                if side.rl["best"] is None or value > side.rl["best"]:
+                    side.rl["best"] = value
+                    side.save(out_dir / f"{side.name}_best.json", args, model, summary)
+            return summary
+
+        measure(0, "initial")
+        rng = random.Random(0)
+        deadline = time.time() + args.minutes * 60
+        next_snapshot = time.time() + args.snapshot_minutes * 60
+        next_eval = time.time() + args.eval_minutes * 60
+        step = 0
+
+        while time.time() < deadline:
+            step += 1
+            matches = schedule(rebel, empire, args.games, rng)
+            rng.shuffle(matches)
+            jobs = [(step * 1000 + w, matches[w::args.workers]) for w in range(args.workers)]
+            games = [g for chunk in pool.map(play_task, jobs) for g in chunk]
+
+            rebel.update([g["rebel"] for g in games if "rebel" in g], args)
+            empire.update([g["empire"] for g in games if "empire" in g], args)
+
+            if step % 10 == 0:
+                by: dict[str, list] = {}
+                for g in games:
+                    by.setdefault(g["label"], []).append(g["final"])
+                log.write(phase="rl", step=step, margin={k: round(stats.mean(v), 3) for k, v in by.items()},
+                          rounds=round(stats.mean(g["rounds"] for g in games), 2),
+                          rebel=dict(rebel.rl), empire=dict(empire.rl),
+                          minutes=round((time.time() - started) / 60, 2))
+                margins = "  ".join(f"{k} {stats.mean(v):+5.2f}" for k, v in sorted(by.items()))
+                print(f"  step {step:5d} | {margins} | {(time.time() - started) / 60:5.1f} min", flush=True)
+
+            if time.time() >= next_snapshot:
+                rebel.snapshots.append(rebel.weights.copy())
+                empire.snapshots.append(empire.weights.copy())
+                next_snapshot += args.snapshot_minutes * 60
+                print(f"  snapshot {len(rebel.snapshots) - 1} at step {step}", flush=True)
+
+            if time.time() >= next_eval:
+                next_eval += args.eval_minutes * 60
+                measure(step)
+            checkpoint("latest")
+
+        summary = measure(step, "final")
+        checkpoint("final", summary)
+
+    log.write(phase="done", minutes=round((time.time() - started) / 60, 2), steps=step)
+    print(f"[{args.name}] done: {step} steps in {(time.time() - started) / 60:.1f} min -> {out_dir}",
+          flush=True)
+
+
+if __name__ == "__main__":
+    main()

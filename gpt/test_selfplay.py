@@ -1,0 +1,147 @@
+"""The Empire chooser on karpathy_numpy, and self-play's two-sided episodes."""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sim.bots import Mist2Insurgency, MonoLocEmpire
+from sim.config import load_scenario
+from sim.engine import Side, play_game
+
+from . import karpathy_numpy as KN
+from . import selfplay
+from .empire import SteeredMonoLoc, vocabulary
+from .empire_policy import EmpireChooser, new_config
+from .policy import new_config as rebel_new_config
+from .train import document_logp, reinforce_loss
+
+SC = load_scenario("baseline", location_value=True)
+
+
+@pytest.fixture(scope="module")
+def worker():
+    """The self-play worker state, built in-process."""
+    selfplay.worker_init("baseline", {"location_value": True},
+                         dict(n_embd=8, n_head=2, n_layer=1, seed=0),
+                         dict(n_embd=8, n_head=2, n_layer=1, seed=0))
+    return selfplay._W
+
+
+def gpt_empire_game(seed, config, greedy=False):
+    rng = random.Random(seed)
+    chooser = EmpireChooser(config, vocabulary(SC), rng=random.Random(seed + 1),
+                            greedy=greedy, record=True)
+    state = play_game(SC, SteeredMonoLoc(chooser, rng), Mist2Insurgency(rng), rng)
+    return state, chooser
+
+
+def test_teacher_chooser_plays_exactly_monoloc():
+    for seed in range(5):
+        plain = play_game(SC, MonoLocEmpire(random.Random(seed)), Mist2Insurgency(random.Random(seed)),
+                          random.Random(seed))
+        rng = random.Random(seed)
+        chooser = EmpireChooser(None, vocabulary(SC), record=True, teacher=True)
+        steered = play_game(SC, SteeredMonoLoc(chooser, rng), Mist2Insurgency(rng), rng)
+        assert steered.log == plain.log
+        assert chooser.documents
+
+
+class Counting(SteeredMonoLoc):
+    turns = 0
+
+    def choose(self, state):
+        self.turns += 1
+        return super().choose(state)
+
+
+def test_one_document_per_empire_turn_and_each_fits_the_block():
+    vocab = vocabulary(SC)
+    for seed in range(5):
+        rng = random.Random(seed)
+        chooser = EmpireChooser(new_config(SC), vocab, rng=random.Random(seed), record=True)
+        bot = Counting(chooser, rng)
+        play_game(SC, bot, Mist2Insurgency(rng), rng)
+        assert len(chooser.documents) == bot.turns
+        for doc in chooser.documents:
+            assert len(doc["prompt"]) + len(doc["steps"]) - 1 <= vocab.block_size
+            for step in doc["steps"]:
+                assert step["target"] in step["legal"]
+
+
+def test_recomputed_logp_matches_what_was_sampled():
+    config = new_config(SC, seed=7)
+    _, chooser = gpt_empire_game(11, config)
+    docs = [d for d in chooser.documents if d["steps"]]
+    logp, _, owner, _ = document_logp(config, docs)
+
+    # the same numbers, one decision at a time through the incremental pass
+    expected = []
+    for doc in docs:
+        keys, values = [[]], [[]]
+        for pos, token in enumerate(doc["prompt"]):
+            logits = KN.gpt(config, token, pos, keys, values)
+        pos = len(doc["prompt"])
+        for i, step in enumerate(doc["steps"]):
+            if i:
+                logits = KN.gpt(config, doc["steps"][i - 1]["target"], pos, keys, values)
+                pos += 1
+            probs = KN.softmax(logits[step["legal"]])
+            expected.append(np.log(probs[step["legal"].index(step["target"])]))
+    assert np.allclose(logp.data, expected, atol=1e-9)
+
+
+def test_rewards_are_zero_sum_and_add_up_to_the_final_margin(worker):
+    rebel_w = KN.get_weights(rebel_new_config(SC, seed=1))
+    empire_w = KN.get_weights(new_config(SC, seed=2))
+    for seed in range(6):
+        game = selfplay.play_match(rebel_w, empire_w, random.Random(seed), record=True)
+        r, e = game["rebel"]["rewards"], game["empire"]["rewards"]
+        assert len(r) == len(game["rebel"]["documents"])
+        assert len(e) == len(game["empire"]["documents"])
+        assert sum(r) == pytest.approx(game["final"])
+        assert sum(e) == pytest.approx(-game["final"])
+
+
+def test_self_play_games_are_legal_for_both_sides_and_every_mix(worker):
+    rebel_w = KN.get_weights(rebel_new_config(SC, seed=1))
+    empire_w = KN.get_weights(new_config(SC, seed=2))
+    for spec in [(rebel_w, empire_w), (rebel_w, "monoloc"), ("mist2", empire_w)]:
+        for greedy in (False, True):
+            game = selfplay.play_match(*spec, random.Random(5), greedy=greedy, record=True)
+            assert game["rounds"] > 0
+
+
+def test_both_sides_train_from_one_batch(worker):
+    rebel_w = KN.get_weights(rebel_new_config(SC, seed=1))
+    empire_w = KN.get_weights(new_config(SC, seed=2))
+    games = selfplay.play_task((0, [("R~E", rebel_w, empire_w, True, True)] * 3))
+    for side, config in (("rebel", rebel_new_config(SC, seed=1)), ("empire", new_config(SC, seed=2))):
+        KN.zero_grads(config)
+        loss, _ = reinforce_loss(config, [g[side] for g in games], 0.0, 1.0, 1.0, 0.01)
+        loss.backward()
+        assert np.abs(KN.get_grads(config)).sum() > 0
+
+
+def test_cloning_the_empire_lowers_the_loss():
+    from .train import clone_loss
+    vocab = vocabulary(SC)
+    docs = []
+    for seed in range(20):
+        rng = random.Random(seed)
+        chooser = EmpireChooser(None, vocab, record=True, teacher=True)
+        play_game(SC, SteeredMonoLoc(chooser, rng), Mist2Insurgency(rng), rng)
+        docs += [d for d in chooser.documents if any(len(s["legal"]) > 1 for s in d["steps"])]
+    config = new_config(SC)
+    adam = KN.Adam(KN.get_weights(config).size, learning_rate=0.01)
+    first = None
+    for _ in range(30):
+        KN.zero_grads(config)
+        loss, _, _ = clone_loss(config, docs)
+        loss.backward()
+        first = first if first is not None else float(loss.data)
+        KN.set_weights(config, adam.step(KN.get_weights(config), KN.get_grads(config)))
+    assert float(loss.data) < first
