@@ -87,6 +87,16 @@ class EmpireBelief:
         return known + len(town.pile) * self.unknown_rate
 
 
+def _defense_bonus(state: GameState, town) -> int:
+    """Counterforce only: how much a town that has already been resolved
+    once reinforces whoever currently holds it (see `resolve_town`). 0 off
+    the flag and 0 for a town that has never been resolved; callers add it
+    to the current holder's own presence, never the challenger's."""
+    if not state.scenario.counterforce or not town.resolved:
+        return 0
+    return state.scenario.town_supply[town.id]
+
+
 # ---------------------------------------------------------------------------
 # Random play — a baseline, and a check that the rules never deadlock
 # ---------------------------------------------------------------------------
@@ -191,7 +201,12 @@ class HeuristicInsurgency:
 
     def choose(self, state: GameState) -> InsurgencyTurn:
         troop_presence_of = state.troop_presence_in
-        open_towns = [t for t in state.unresolved]
+        # Counterforce: a resolved town is still a legal target, so it is a
+        # candidate too, not just the unresolved ones.
+        open_towns = (
+            list(state.towns.values()) if state.scenario.counterforce
+            else list(state.unresolved)
+        )
 
         # Resolution happens first in the turn (Decision 4), so it is decided
         # against the board as it stands, not against what we are about to do.
@@ -223,7 +238,11 @@ class HeuristicInsurgency:
         for town in targets:
             if not presence_idx:
                 break
-            needed = troop_presence_of(town.id) - state.card_presence_in(town.id) + self.margin
+            bonus = _defense_bonus(state, town) if town.winner is Side.EMPIRE else 0
+            needed = (
+                troop_presence_of(town.id) + bonus
+                - state.card_presence_in(town.id) + self.margin
+            )
             chosen: list[int] = []
             committed = 0
             while presence_idx and committed < needed:
@@ -265,6 +284,10 @@ class HeuristicInsurgency:
                 continue
             card_presence = state.card_presence_in(town.id)
             troop_presence = troop_presence_of(town.id)
+            if town.winner is Side.EMPIRE:
+                # Dug-in Empire ground (see `_defense_bonus`): what we have to
+                # beat is their presence plus the town's own defense bonus.
+                troop_presence += _defense_bonus(state, town)
             if card_presence > troop_presence and troop_presence > best_value:
                 best_value, resolve = troop_presence, town.id
         return resolve
@@ -288,7 +311,12 @@ class HeuristicEmpire:
 
     def choose(self, state: GameState) -> EmpireTurn:
         belief = EmpireBelief(state)
-        open_towns = [t for t in state.unresolved]
+        # Counterforce: a resolved town is still a legal target, so it is a
+        # candidate too, not just the unresolved ones.
+        open_towns = (
+            list(state.towns.values()) if state.scenario.counterforce
+            else list(state.unresolved)
+        )
 
         # Resolution happens first in the turn (Decision 4), so it is judged on
         # the troops standing now — there is no marching in and cashing out.
@@ -298,6 +326,11 @@ class HeuristicEmpire:
             if town.troops <= 0:
                 continue
             estimate = belief.estimated_presence(town.id)
+            if town.resolved and town.winner is Side.INSURGENCY:
+                # Dug-in rebel ground (see `_defense_bonus`): what we have to
+                # beat is their presence plus the town's own defense bonus,
+                # not just their presence.
+                estimate += _defense_bonus(state, town)
             troop_presence = town.troops * state.scenario.unit.presence
             if troop_presence < estimate * self.confidence:
                 continue
@@ -342,12 +375,17 @@ class HeuristicEmpire:
                 continue
             best = max(neighbors, key=lambda n: belief.estimated_presence(n))
 
-            if town.resolved:
+            if town.resolved and not state.scenario.counterforce:
                 # Nothing left to win here. March toward whatever is still live.
                 moves.append((town.id, best, town.troops))
                 continue
 
             estimate = belief.estimated_presence(town.id)
+            if town.resolved and town.winner is Side.EMPIRE:
+                # Counterforce: this is dug-in ground of our own now, so hold
+                # it against the same threshold a challenger would have to
+                # beat, not against bare presence.
+                estimate += _defense_bonus(state, town)
             troop_presence = town.troops * state.scenario.unit.presence
             if estimate > 0 and troop_presence >= estimate * self.confidence:
                 continue  # hold: we think we win here already

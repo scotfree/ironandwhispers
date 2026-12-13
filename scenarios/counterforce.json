@@ -1,0 +1,23 @@
+{
+  "id": "counterforce",
+  "label": "Counterforce",
+  "notes": "Baseline MVP with counterforce on: a resolved town stays in play, either side may place or march into it, and declare there again, and a town that has already changed hands once is dug in by its own supply value. Exploratory as of 2026-12-13, not tuned — see design.md. A first rough read with minimally-patched heuristic bots (sim/bots.py's HeuristicEmpire/HeuristicInsurgency, the only two adapted so far) found the Empire's win rate rising from 0% to roughly 7%, but driven mostly by far more frequent and much earlier total Empire elimination rather than by frequent back-and-forth flips, which stayed rare. Likely dominated by how crude that bot patch still is, not a clean balance signal.",
+  "map": "grid12",
+  "unit": "infantry",
+  "hand_size": 3,
+  "deck": {
+    "influence0": 24,
+    "influence1": 36
+  },
+  "empire_start": {
+    "everlan": 3,
+    "belmar": 1
+  },
+  "first_player": "insurgency",
+  "empire_wins_ties": true,
+  "location_value": false,
+  "rebels_hold_cards": false,
+  "supply_per_troop": 1,
+  "production_cost": 1,
+  "counterforce": true
+}
