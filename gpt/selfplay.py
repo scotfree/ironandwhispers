@@ -48,8 +48,10 @@ import multiprocessing as mp
 import random
 import statistics as stats
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Callable
 
 import numpy as np
 
@@ -61,6 +63,10 @@ from . import karpathy_numpy as KN
 from .empire_policy import empire_bot
 from .empire_policy import vocabulary as empire_vocabulary
 from .empire_policy import new_config as empire_config
+from .empire_t3_corpus import cached as empire_t3_cached
+from .empire_t3_encoding import vocabulary as empire_t3_vocabulary
+from .empire_t3_policy import GptEmpireT3Policy
+from .empire_t3_policy import new_config as empire_t3_config
 from .encoding import vocabulary as rebel_vocabulary
 from .experiment import Log, clone, parse_overrides
 from .policy import GptPolicy, load_checkpoint
@@ -73,13 +79,64 @@ RUNS = Path(__file__).resolve().parent / "runs"
 _W: dict = {}
 
 
-def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_model: dict) -> None:
+@dataclass(frozen=True)
+class EmpireArch:
+    """What's genuinely different between Empire GPT designs that can share this seat.
+
+    Everything else in this file — `Side_`, `schedule`, the yardsticks, the
+    training loop — neither knows nor cares which of these built the policy it
+    is playing. `make_policy` returns `(policy, writer)`, where `writer` is
+    whatever's `.documents` list the game should read back for training (the
+    policy itself, or a separate chooser it wraps).
+    """
+
+    vocabulary: Callable
+    new_config: Callable
+    make_policy: Callable
+    default_model: Callable
+
+
+def _old_make_policy(config, vocab, rng, greedy, record):
+    return empire_bot(config, vocab, rng, greedy=greedy, record=record)
+
+
+def _t3_make_policy(config, vocab, rng, greedy, record):
+    policy = GptEmpireT3Policy(config=config, vocab=vocab, rng=rng, greedy=greedy, record=record)
+    return policy, policy
+
+
+ARCHS = {
+    # The original design: the GPT steers MonoLoc's resolution, claims and army
+    # (`empire_policy.py`). `--empire-arch old`, and the default throughout, so
+    # every existing invocation and checkpoint behaves exactly as before.
+    "old": EmpireArch(
+        vocabulary=lambda scenario, model: empire_vocabulary(scenario, model.get("claims", True)),
+        new_config=empire_config,
+        make_policy=_old_make_policy,
+        default_model=lambda args: dict(n_embd=args.empire_n_embd, n_head=2, n_layer=1, seed=0,
+                                        claims=args.claims),
+    ),
+    # GPT Empire-T3 (`empire_t3_policy.py`): every decision is the model's own,
+    # nothing wraps a hand-written bot. `--empire-arch t3`.
+    "t3": EmpireArch(
+        vocabulary=lambda scenario, model: empire_t3_vocabulary(scenario),
+        new_config=empire_t3_config,
+        make_policy=_t3_make_policy,
+        default_model=lambda args: dict(n_embd=args.empire_n_embd, n_head=2, n_layer=1, seed=0),
+    ),
+}
+
+
+def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_model: dict,
+                empire_arch: str = "old") -> None:
     scenario = load_scenario(scenario_id, **overrides)
+    arch = ARCHS[empire_arch]
     _W['scenario'] = scenario
+    _W['arch'] = arch
     _W['rebel_vocab'] = rebel_vocabulary(scenario)
-    _W['empire_vocab'] = empire_vocabulary(scenario, empire_model.get("claims", True))
+    _W['empire_vocab'] = arch.vocabulary(scenario, empire_model)
     _W['rebel_config'] = rebel_config(scenario, **rebel_model)
-    _W['empire_config'] = empire_config(scenario, **empire_model)
+    _W['empire_config'] = arch.new_config(scenario, **empire_model)
 
 
 # -- one game -----------------------------------------------------------------
@@ -103,7 +160,7 @@ def make_empire(spec, rng, greedy, record):
         return EMPIRE_BOTS[spec](rng), None
     config = _W['empire_config']
     KN.set_weights(config, spec)
-    return empire_bot(config, _W['empire_vocab'], rng, greedy=greedy, record=record)
+    return _W['arch'].make_policy(config, _W['empire_vocab'], rng, greedy, record)
 
 
 def play_match(rebel_spec, empire_spec, rng, greedy=False, record=False) -> dict:
@@ -239,8 +296,12 @@ class Side_:
 
 
 def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random) -> list[tuple]:
-    """This step's games: per side, half vs current, a quarter vs snapshots, a quarter vs a bot."""
-    half, quarter = games // 2, games // 4
+    """This step's games: per side, half vs current, a quarter vs snapshots, a quarter vs
+    the main fixed bot, plus a smaller eighth against a second fixed bot each side had zero
+    training exposure to at all (monolith, mist) -- added after t3sp2 showed R vs monolith
+    drifting hard (+9.0 -> +3.2 over the run) while R vs monoloc, the one bot actually in the
+    mix, drifted much less. The eighth is additive, not a swap, to keep the bump small."""
+    half, quarter, eighth = games // 2, games // 4, max(games // 8, 1)
     matches = []
     for _ in range(half):
         matches.append(("R~E", rebel.weights, empire.weights, True, True))
@@ -249,6 +310,9 @@ def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random) -> lis
         matches.append(("R~monoloc", rebel.weights, "monoloc", True, False))
         matches.append(("R.snap~E", rng.choice(rebel.snapshots), empire.weights, False, True))
         matches.append(("mist2~E", "mist2", empire.weights, False, True))
+    for _ in range(eighth):
+        matches.append(("R~monolith", rebel.weights, "monolith", True, False))
+        matches.append(("mist~E", "mist", empire.weights, False, True))
     return matches
 
 
@@ -297,9 +361,14 @@ def main() -> None:
     parser.add_argument("--rebel", required=True, help="the rebels' starting checkpoint (resumed)")
     parser.add_argument("--empire", default=None,
                         help="the Empire's starting checkpoint (resumed); default: clone MonoLoc")
+    parser.add_argument("--empire-arch", choices=sorted(ARCHS), default="old",
+                        help="old: steered MonoLoc (empire_policy.py). t3: GPT Empire-T3, every "
+                             "decision the model's own (empire_t3_policy.py)")
     parser.add_argument("--no-claims", dest="claims", action="store_false",
-                        help="a new Empire steers only the resolution and the army (sp30's Empire)")
+                        help="old arch only: steer only the resolution and the army (sp30's Empire)")
     parser.add_argument("--empire-n-embd", type=int, default=8, help="width of a newly cloned Empire")
+    parser.add_argument("--clone-opponents", default="heuristic,mist2",
+                        help="t3 arch only: named Insurgency bots MonoLoc is cloned against")
     parser.add_argument("--minutes", type=float, default=30.0)
     parser.add_argument("--games", type=int, default=32, help="games per side per step")
     parser.add_argument("--lr", type=float, default=0.0008)
@@ -321,17 +390,19 @@ def main() -> None:
     log = Log(out_dir / "log.jsonl")
     scenario = load_scenario(args.scenario, **args.overrides)
 
+    arch = ARCHS[args.empire_arch]
     rebel_ck = load_checkpoint(args.rebel)
     rebel_model = rebel_ck["model"]
     empire_ck = load_checkpoint(args.empire) if args.empire else None
     if empire_ck:
         empire_model = empire_ck["model"]
-        empire_model.setdefault("claims", False)     # checkpoints from before the claims
+        if args.empire_arch == "old":
+            empire_model.setdefault("claims", False)     # checkpoints from before the claims
     else:
-        empire_model = dict(n_embd=args.empire_n_embd, n_head=2, n_layer=1, seed=0, claims=args.claims)
+        empire_model = arch.default_model(args)
 
     rebel = Side_("rebel", rebel_config(scenario, **rebel_model), rebel_ck["weights"], args.lr, rebel_ck)
-    e_config = empire_config(scenario, **empire_model)
+    e_config = arch.new_config(scenario, **empire_model)
     empire_weights = empire_ck["weights"] if empire_ck else KN.get_weights(e_config)
 
     started = time.time()
@@ -341,17 +412,29 @@ def main() -> None:
 
     mp.set_start_method("spawn", force=True)
     with mp.Pool(args.workers, initializer=worker_init,
-                 initargs=(args.scenario, args.overrides, rebel_model, empire_model)) as pool:
+                 initargs=(args.scenario, args.overrides, rebel_model, empire_model,
+                          args.empire_arch)) as pool:
 
         if empire_ck is None:
-            print(f"  cloning MonoLoc: {args.corpus_games} games against mist2 and the rebel GPT...",
-                  flush=True)
-            per = args.corpus_games // (2 * args.workers)
-            jobs = [(w, per, "mist2") for w in range(args.workers)]
-            jobs += [(100 + w, per, rebel.weights) for w in range(args.workers)]
-            documents = [d for chunk in pool.map(teacher_task, jobs) for d in chunk
-                         if any(len(s["legal"]) > 1 for s in d["steps"])]
-            print(f"  {len(documents)} documents with a real choice", flush=True)
+            if args.empire_arch == "old":
+                print(f"  cloning MonoLoc: {args.corpus_games} games against mist2 and the rebel GPT...",
+                      flush=True)
+                per = args.corpus_games // (2 * args.workers)
+                jobs = [(w, per, "mist2") for w in range(args.workers)]
+                jobs += [(100 + w, per, rebel.weights) for w in range(args.workers)]
+                documents = [d for chunk in pool.map(teacher_task, jobs) for d in chunk
+                            if any(len(s["legal"]) > 1 for s in d["steps"])]
+                print(f"  {len(documents)} documents with a real choice", flush=True)
+            else:
+                # No live-forward-pass teacher-forcing for T3 (nothing wraps MonoLoc to
+                # intercept): `empire_t3_corpus.turn_document` reconstructs the document
+                # from MonoLoc's completed turn instead, so this needs no pool at all.
+                opponents = tuple(args.clone_opponents.split(","))
+                print(f"  cloning MonoLoc: {args.corpus_games} games against "
+                      f"{'+'.join(opponents)}...", flush=True)
+                key = args.scenario + "".join(f"-{k}={v}" for k, v in sorted(args.overrides.items()))
+                documents = empire_t3_cached(key, scenario, args.corpus_games, 0, "monoloc", opponents)
+                print(f"  {len(documents)} documents", flush=True)
             clone_args = SimpleNamespace(clone_lr=args.clone_lr, clone_batch=args.clone_batch,
                                          clone_epochs=args.clone_epochs, model=empire_model,
                                          scenario=args.scenario, overrides=args.overrides)
