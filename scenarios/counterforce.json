@@ -1,7 +1,7 @@
 {
   "id": "counterforce",
   "label": "Counterforce",
-  "notes": "Baseline MVP with counterforce on: a resolved town stays in play, either side may place or march into it, and declare there again, and a town that has already changed hands once is dug in by its own supply value. Exploratory as of 2026-12-13, not tuned — see design.md. A first rough read with minimally-patched heuristic bots (sim/bots.py's HeuristicEmpire/HeuristicInsurgency, the only two adapted so far) found the Empire's win rate rising from 0% to roughly 7%, but driven mostly by far more frequent and much earlier total Empire elimination rather than by frequent back-and-forth flips, which stayed rare. Likely dominated by how crude that bot patch still is, not a clean balance signal.",
+  "notes": "Baseline MVP with counterforce on. A resolved town can be challenged and switch hands, any number of times; it never becomes unresolved again. Only a switch scores, in full each time; beating off a challenge scores nothing. The holder adds the town's supply value to its side. The game still ends once every town is resolved. Exploratory, not tuned, and not measured: the heuristic bots are the only ones that know the rule, and they stall around one town, so their win rates say nothing about it.",
   "map": "grid12",
   "unit": "infantry",
   "hand_size": 3,

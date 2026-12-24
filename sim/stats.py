@@ -56,11 +56,14 @@ def _set(state, name: str, value) -> None:
 
 
 def resolution(state, declared_by, winner, card_presence: int, troop_presence: int,
-               points: int, troops_lost: int, cards, location_points: int = 0) -> None:
+               points: int, troops_lost: int, cards, location_points: int = 0,
+               previous_winner=None) -> None:
     """One location resolved, declared or in the end-of-game sweep.
 
     `points` is the presence taken off the loser; `location_points` is the
     town's own value, nonzero only when the table scores locations.
+    `previous_winner` is set only under Counterforce, when a town is fought
+    over again; the location counts then follow the town to whoever holds it.
     """
     from .engine import Side  # the engine imports this module
 
@@ -71,19 +74,24 @@ def resolution(state, declared_by, winner, card_presence: int, troop_presence: i
     if card_presence > 0 and troop_presence > 0 and state.stats and state.stats["first_battle_round"] == 0:
         _set(state, "first_battle_round", state.round_number)
 
+    held = winner is previous_winner
+    if previous_winner is not None and not held:
+        _inc(state, "empire_locations" if previous_winner is Side.EMPIRE
+             else "rebels_locations", -1)
+
     if winner is Side.EMPIRE:
-        _inc(state, "empire_locations", 1)
+        _inc(state, "empire_locations", 0 if held else 1)
         _inc(state, "empire_points_locations", location_points)
-        if points == 0:
+        if points == 0 and not held:
             _inc(state, "empire_zero_wins", 1)
         if card_presence > 0 and card_presence == troop_presence:
             _inc(state, "empire_tie_wins", 1)
         _inc(state, "bluffs_captured", sum(1 for c in cards if c.presence == 0))
         return
 
-    _inc(state, "rebels_locations", 1)
+    _inc(state, "rebels_locations", 0 if held else 1)
     _inc(state, "rebels_points_locations", location_points)
-    if points == 0:
+    if points == 0 and not held:
         _inc(state, "rebels_zero_wins", 1)
     _inc(state, "rebels_points_battle", points)
     _inc(state, "troops_lost_battle", troops_lost)

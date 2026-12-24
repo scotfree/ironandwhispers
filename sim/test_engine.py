@@ -967,13 +967,15 @@ def test_a_town_the_rebels_take_never_builds_for_the_empire_again():
     st.towns["b"].troops = 1
 
     assert production_capacity(st, "b") == 0
+    assert "b" not in production_sites(st)
 
 
 # ---------------------------------------------------------------------------
 # Counterforce (exploratory, 2026-12-13): a resolved town stays in play.
 #
 # Without it, every rule above holds exactly as written — the flag defaults
-# to False and every guard below only relaxes with it on. With it, three
+# to False and every guard below only relaxes with it on. A town never becomes
+# unresolved again, it only switches hands, and only a switch scores. Three
 # things change together: a town may be declared again after it has already
 # been decided, the Insurgency may place into a town either side has already
 # won (the Empire could already march into one), and a town that has changed
@@ -999,21 +1001,21 @@ def test_counterforce_lets_rebels_place_into_a_town_the_empire_already_won():
     assert st.towns["a"].card_count == 1
 
 
-def test_counterforce_still_allows_placement_once_every_town_has_a_winner():
-    """Separate from the per-town guard above: `apply_insurgency_turn` used to
-    short-circuit on `not state.unresolved` and treat it as nowhere legal
-    left to place. Under Counterforce that is no longer true even once every
-    town carries a winner."""
+def test_counterforce_ends_the_game_when_the_last_open_town_is_resolved():
+    """A town only switches hands, it never reopens, so the board still runs
+    out. Nothing may be placed once the rebels close the last open town."""
     st = state(counterforce=True)
-    for town_id in st.towns:
+    for town_id in ("a", "b"):
         st.towns[town_id].troops = 1
         resolve_town(st, town_id, Side.EMPIRE)
-    assert not st.unresolved
-
+    seed_pile(st, "c", presence=1)
     st.hand = [Card(1, "influence1", 1), Card(2, "influence1", 1)]
-    apply_insurgency_turn(st, InsurgencyTurn(placements={"a": [0], "b": [1]}))
-    assert st.towns["a"].card_count == 1
-    assert st.towns["b"].card_count == 1
+    with pytest.raises(IllegalMove, match="no unresolved towns"):
+        apply_insurgency_turn(
+            st.clone(), InsurgencyTurn(placements={"a": [0, 1]}, resolve="c"))
+    apply_insurgency_turn(st, InsurgencyTurn(resolve="c"))
+    prepare_turn(st)
+    assert st.game_over
 
 
 def test_counterforce_lets_a_resolved_town_be_declared_again():
@@ -1039,13 +1041,16 @@ def test_counterforce_legal_resolutions_includes_a_resolved_town():
     assert "a" not in legal_resolutions(st, Side.EMPIRE), "no presence of its own there"
 
 
-def test_counterforce_does_not_end_the_game_just_because_every_town_has_a_winner():
+def test_counterforce_settles_a_standing_challenge_when_the_game_ends():
     st = state(counterforce=True)
-    for town_id in st.towns:
-        st.towns[town_id].resolved = True
-        st.towns[town_id].winner = Side.EMPIRE
+    st.towns["a"].troops = 1
+    resolve_town(st, "a", Side.EMPIRE)
+    seed_pile(st, "a", presence=6)
+    st.deck, st.hand = [], []
     prepare_turn(st)
-    assert not st.game_over, "a resolved town is still in play under Counterforce"
+    assert st.game_over
+    assert st.towns["a"].winner is Side.INSURGENCY
+    assert st.scores[Side.INSURGENCY] == 3
 
 
 def test_counterforce_defense_bonus_makes_dug_in_ground_harder_to_retake():
@@ -1095,19 +1100,57 @@ def test_counterforce_defense_bonus_is_fixed_not_cumulative():
     assert st.towns["a"].winner is Side.EMPIRE
 
 
-def test_counterforce_does_not_let_a_garrison_farm_location_value_by_redeclaring():
-    """Presence capture is naturally safe -- there is nothing left to take off
-    an opponent with no presence there -- but location_points is a flat,
-    presence-independent reward, so it must only ever be paid the first time
-    a town is decided, not on every later redeclare against no opposition."""
+def test_counterforce_pays_in_full_every_time_a_town_switches():
+    st = state(counterforce=True, location_value=True)
+    value = st.scenario.town_value["a"]
+    st.towns["a"].troops = 1
+    resolve_town(st, "a", Side.EMPIRE)              # nothing captured
+    assert st.scores[Side.EMPIRE] == value
+
+    seed_pile(st, "a", presence=6)
+    resolve_town(st, "a", Side.INSURGENCY)          # one troop, presence 3
+    assert st.scores[Side.INSURGENCY] == 3 + value
+
+    st.towns["a"].troops = 3
+    resolve_town(st, "a", Side.EMPIRE)              # the rebels' 6
+    assert st.scores[Side.EMPIRE] == value + 6 + value
+    assert st.stats["empire_locations"] == 1 and st.stats["rebels_locations"] == 0
+
+
+def test_counterforce_beating_off_a_challenge_scores_nothing():
+    """Only a switch pays. The challenger still loses what it committed."""
     st = state(counterforce=True, location_value=True)
     st.towns["a"].troops = 1
     resolve_town(st, "a", Side.EMPIRE)
-    assert st.scores[Side.EMPIRE] == st.scenario.town_value["a"]
-
-    resolve_town(st, "a", Side.EMPIRE)              # nobody is contesting it
+    before = dict(st.scores)
+    seed_pile(st, "a", presence=2)
     resolve_town(st, "a", Side.EMPIRE)
-    assert st.scores[Side.EMPIRE] == st.scenario.town_value["a"], (
-        "location value is paid once, not per redeclare"
-    )
-    assert "b" not in production_sites(st)
+    assert st.scores == before
+    assert st.towns["a"].card_count == 0 and st.towns["a"].troops == 1
+
+
+def test_counterforce_a_holder_may_declare_only_against_a_challenge():
+    st = state(counterforce=True)
+    st.towns["a"].troops = 1
+    resolve_town(st, "a", Side.EMPIRE)
+    assert "a" not in legal_resolutions(st, Side.EMPIRE)
+    seed_pile(st, "a", dummies=1)
+    assert "a" in legal_resolutions(st, Side.EMPIRE)
+
+
+def test_counterforce_games_terminate_and_keep_their_books():
+    from .bots import (HeuristicEmpire, HeuristicInsurgency, Mist2Insurgency,
+                       MonoLocEmpire)
+    from .engine import play_game
+
+    real = load_scenario("baseline", counterforce=True, location_value=True)
+    for empire, rebels in ((HeuristicEmpire, HeuristicInsurgency),
+                           (MonoLocEmpire, Mist2Insurgency)):
+        for seed in range(20):
+            rng = random.Random(seed)
+            st = play_game(real, empire(rng), rebels(rng), rng)
+            s = st.stats
+            assert (s["empire_locations"] + s["rebels_locations"]
+                    + s["open_locations"] == len(st.towns))
+            assert s["rebels_score"] == (s["rebels_points_battle"]
+                + s["rebels_points_starvation"] + s["rebels_points_locations"])

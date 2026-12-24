@@ -88,10 +88,8 @@ class EmpireBelief:
 
 
 def _defense_bonus(state: GameState, town) -> int:
-    """Counterforce only: how much a town that has already been resolved
-    once reinforces whoever currently holds it (see `resolve_town`). 0 off
-    the flag and 0 for a town that has never been resolved; callers add it
-    to the current holder's own presence, never the challenger's."""
+    """Counterforce only: how much a resolved town reinforces its holder (see
+    `resolve_town`). Always add it to the holder's side of a comparison."""
     if not state.scenario.counterforce or not town.resolved:
         return 0
     return state.scenario.town_supply[town.id]
@@ -213,7 +211,9 @@ class HeuristicInsurgency:
         resolve = self._resolution(state, open_towns, troop_presence_of)
         if resolve is not None:
             open_towns = [t for t in open_towns if t.id != resolve]
-        if not open_towns:
+        # Closing the last unresolved town ends the game, even when resolved
+        # towns could still be placed in.
+        if all(t.id == resolve for t in state.unresolved):
             return InsurgencyTurn(placements={}, resolve=resolve)
 
         # Cards are graded, so commit by value rather than by count: spending
@@ -238,7 +238,9 @@ class HeuristicInsurgency:
         for town in targets:
             if not presence_idx:
                 break
-            bonus = _defense_bonus(state, town) if town.winner is Side.EMPIRE else 0
+            bonus = _defense_bonus(state, town)
+            if town.winner is Side.INSURGENCY:
+                bonus = -bonus
             needed = (
                 troop_presence_of(town.id) + bonus
                 - state.card_presence_in(town.id) + self.margin
@@ -284,11 +286,10 @@ class HeuristicInsurgency:
                 continue
             card_presence = state.card_presence_in(town.id)
             troop_presence = troop_presence_of(town.id)
-            if town.winner is Side.EMPIRE:
-                # Dug-in Empire ground (see `_defense_bonus`): what we have to
-                # beat is their presence plus the town's own defense bonus.
-                troop_presence += _defense_bonus(state, town)
-            if card_presence > troop_presence and troop_presence > best_value:
+            if town.winner is Side.INSURGENCY:
+                continue  # already ours: beating off a challenge scores nothing
+            needed = troop_presence + _defense_bonus(state, town)
+            if card_presence > needed and troop_presence > best_value:
                 best_value, resolve = troop_presence, town.id
         return resolve
 
@@ -325,14 +326,12 @@ class HeuristicEmpire:
         for town in open_towns:
             if town.troops <= 0:
                 continue
+            if town.winner is Side.EMPIRE:
+                continue  # already ours: beating off a challenge scores nothing
             estimate = belief.estimated_presence(town.id)
-            if town.resolved and town.winner is Side.INSURGENCY:
-                # Dug-in rebel ground (see `_defense_bonus`): what we have to
-                # beat is their presence plus the town's own defense bonus,
-                # not just their presence.
-                estimate += _defense_bonus(state, town)
             troop_presence = town.troops * state.scenario.unit.presence
-            if troop_presence < estimate * self.confidence:
+            needed = estimate * self.confidence + _defense_bonus(state, town)
+            if troop_presence < needed:
                 continue
             if not self.shrink and estimate < self.min_score:
                 continue
@@ -381,12 +380,12 @@ class HeuristicEmpire:
                 continue
 
             estimate = belief.estimated_presence(town.id)
-            if town.resolved and town.winner is Side.EMPIRE:
-                # Counterforce: this is dug-in ground of our own now, so hold
-                # it against the same threshold a challenger would have to
-                # beat, not against bare presence.
-                estimate += _defense_bonus(state, town)
             troop_presence = town.troops * state.scenario.unit.presence
+            bonus = _defense_bonus(state, town)
+            if town.winner is Side.EMPIRE:
+                troop_presence += bonus
+            else:
+                troop_presence -= bonus
             if estimate > 0 and troop_presence >= estimate * self.confidence:
                 continue  # hold: we think we win here already
             if belief.estimated_presence(best) > estimate:
