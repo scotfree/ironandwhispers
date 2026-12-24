@@ -295,7 +295,8 @@ class Side_:
         path.write_text(json.dumps(record))
 
 
-def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random) -> list[tuple]:
+def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random,
+             empire_bots=("monoloc", "monolith"), rebel_bots=("mist2", "mist")) -> list[tuple]:
     """This step's games: per side, half vs current, a quarter vs snapshots, a quarter vs
     the main fixed bot, plus a smaller eighth against a second fixed bot each side had zero
     training exposure to at all (monolith, mist) -- added after t3sp2 showed R vs monolith
@@ -307,35 +308,24 @@ def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random) -> lis
         matches.append(("R~E", rebel.weights, empire.weights, True, True))
     for _ in range(quarter):
         matches.append(("R~E.snap", rebel.weights, rng.choice(empire.snapshots), True, False))
-        matches.append(("R~monoloc", rebel.weights, "monoloc", True, False))
+        matches.append((f"R~{empire_bots[0]}", rebel.weights, empire_bots[0], True, False))
         matches.append(("R.snap~E", rng.choice(rebel.snapshots), empire.weights, False, True))
-        matches.append(("mist2~E", "mist2", empire.weights, False, True))
+        matches.append((f"{rebel_bots[0]}~E", rebel_bots[0], empire.weights, False, True))
     for _ in range(eighth):
-        matches.append(("R~monolith", rebel.weights, "monolith", True, False))
-        matches.append(("mist~E", "mist", empire.weights, False, True))
+        matches.append((f"R~{empire_bots[1]}", rebel.weights, empire_bots[1], True, False))
+        matches.append((f"{rebel_bots[1]}~E", rebel_bots[1], empire.weights, False, True))
     return matches
 
 
-YARDSTICKS = [
-    # (label, rebel, empire) — "R" and "E" are the current models, "R0" the rebels' start
-    ("R vs monoloc", "R", "monoloc"),
-    ("R vs monolith", "R", "monolith"),
-    ("mist2 vs E", "mist2", "E"),
-    ("R0 vs E", "R0", "E"),
-    ("R vs E", "R", "E"),
-]
-
-# The same questions with MonoLoc in the Empire's seat, measured once at the start.
-REFERENCE = [
-    ("mist2 vs monoloc", "mist2", "monoloc"),
-    ("R0 vs monoloc", "R0", "monoloc"),
-]
+def matchups(*pairs) -> list[tuple]:
+    """(label, rebel, empire) — "R" and "E" are the current models, "R0"/"E0" the starts."""
+    return [(f"{r} vs {e}", r, e) for r, e in pairs]
 
 
-def yardsticks(pool, matchups, lookup: dict, games: int, seed: int, chunks: int) -> dict:
+def yardsticks(pool, pairings, lookup: dict, games: int, seed: int, chunks: int) -> dict:
     """Greedy margins (rebels minus Empire) for each (label, rebel, empire) matchup."""
     jobs, labels = [], []
-    for label, r, e in matchups:
+    for label, r, e in pairings:
         for c in range(chunks):
             jobs.append((lookup.get(r, r), lookup.get(e, e), seed * 1009 + c * 131, games // chunks))
             labels.append(label)
@@ -344,7 +334,8 @@ def yardsticks(pool, matchups, lookup: dict, games: int, seed: int, chunks: int)
         out.setdefault(label, []).extend(margins)
     return {k: {"margin": round(stats.mean(v), 3),
                 "se": round(stats.pstdev(v) / len(v) ** 0.5, 3),
-                "rebels_win": round(sum(m > 0 for m in v) / len(v), 3)} for k, v in out.items()}
+                "rebels_win": round(sum(m > 0 for m in v) / len(v), 3),
+                "level": round(sum(m == 0 for m in v) / len(v), 3)} for k, v in out.items()}
 
 
 def show(tag: str, summary: dict) -> str:
@@ -369,6 +360,11 @@ def main() -> None:
     parser.add_argument("--empire-n-embd", type=int, default=8, help="width of a newly cloned Empire")
     parser.add_argument("--clone-opponents", default="heuristic,mist2",
                         help="t3 arch only: named Insurgency bots MonoLoc is cloned against")
+    parser.add_argument("--clone-teacher", default="monoloc", help="t3 arch only: the Empire bot to clone")
+    parser.add_argument("--empire-bots", default="monoloc,monolith",
+                        help="the two fixed Empire bots the rebels train and are measured against")
+    parser.add_argument("--rebel-bots", default="mist2,mist",
+                        help="the two fixed rebel bots the Empire trains and is measured against")
     parser.add_argument("--minutes", type=float, default=30.0)
     parser.add_argument("--games", type=int, default=32, help="games per side per step")
     parser.add_argument("--lr", type=float, default=0.0008)
@@ -384,6 +380,10 @@ def main() -> None:
     parser.add_argument("--clone-lr", type=float, default=0.01)
     args = parser.parse_args()
     args.overrides = parse_overrides(args.set)
+    empire_bots, rebel_bots = args.empire_bots.split(","), args.rebel_bots.split(",")
+    yardstick_pairs = matchups(("R", empire_bots[0]), ("R", empire_bots[1]), (rebel_bots[0], "E"),
+                               ("R0", "E"), ("R", "E0"), ("R", "E"))
+    reference_pairs = matchups((rebel_bots[0], empire_bots[0]), ("R0", empire_bots[0]))
 
     out_dir = RUNS / args.name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -430,10 +430,11 @@ def main() -> None:
                 # intercept): `empire_t3_corpus.turn_document` reconstructs the document
                 # from MonoLoc's completed turn instead, so this needs no pool at all.
                 opponents = tuple(args.clone_opponents.split(","))
-                print(f"  cloning MonoLoc: {args.corpus_games} games against "
+                print(f"  cloning {args.clone_teacher}: {args.corpus_games} games against "
                       f"{'+'.join(opponents)}...", flush=True)
                 key = args.scenario + "".join(f"-{k}={v}" for k, v in sorted(args.overrides.items()))
-                documents = empire_t3_cached(key, scenario, args.corpus_games, 0, "monoloc", opponents)
+                documents = empire_t3_cached(key, scenario, args.corpus_games, 0,
+                                             args.clone_teacher, opponents)
                 print(f"  {len(documents)} documents", flush=True)
             clone_args = SimpleNamespace(clone_lr=args.clone_lr, clone_batch=args.clone_batch,
                                          clone_epochs=args.clone_epochs, model=empire_model,
@@ -443,24 +444,25 @@ def main() -> None:
 
         empire = Side_("empire", e_config, empire_weights, args.lr, empire_ck)
 
-        reference = yardsticks(pool, REFERENCE, {"R0": rebel.initial}, args.eval_games, 0,
+        reference = yardsticks(pool, reference_pairs, {"R0": rebel.initial}, args.eval_games, 0,
                                args.workers)
         log.write(phase="reference", **reference)
-        print("  " + show("reference (MonoLoc as the Empire)", reference), flush=True)
+        print("  " + show(f"reference ({empire_bots[0]} as the Empire)", reference), flush=True)
 
         def checkpoint(tag: str, summary: dict | None = None) -> None:
             rebel.save(out_dir / f"rebel_{tag}.json", args, rebel_model, summary)
             empire.save(out_dir / f"empire_{tag}.json", args, empire_model, summary)
 
         def measure(step: int, tag: str | None = None) -> dict:
-            lookup = {"R": rebel.weights, "R0": rebel.initial, "E": empire.weights}
-            summary = yardsticks(pool, YARDSTICKS, lookup, args.eval_games, step + 1, args.workers)
+            lookup = {"R": rebel.weights, "R0": rebel.initial,
+                      "E": empire.weights, "E0": empire.initial}
+            summary = yardsticks(pool, yardstick_pairs, lookup, args.eval_games, step + 1, args.workers)
             log.write(phase="eval", step=step, tag=tag, minutes=round((time.time() - started) / 60, 2),
                       **summary)
             print("  " + show(f"eval {tag or step}", summary), flush=True)
             # each side's best is chosen on its own margin against a fixed bot
-            for side, model, value in ((rebel, rebel_model, summary["R vs monoloc"]["margin"]),
-                                       (empire, empire_model, -summary["mist2 vs E"]["margin"])):
+            for side, model, value in ((rebel, rebel_model, summary[f"R vs {empire_bots[0]}"]["margin"]),
+                                       (empire, empire_model, -summary[f"{rebel_bots[0]} vs E"]["margin"])):
                 if side.rl["best"] is None or value > side.rl["best"]:
                     side.rl["best"] = value
                     side.save(out_dir / f"{side.name}_best.json", args, model, summary)
@@ -476,7 +478,7 @@ def main() -> None:
 
         while time.time() < deadline:
             step += 1
-            matches = schedule(rebel, empire, args.games, rng)
+            matches = schedule(rebel, empire, args.games, rng, empire_bots, rebel_bots)
             rng.shuffle(matches)
             jobs = [(step * 1000 + w, matches[w::args.workers]) for w in range(args.workers)]
             t0 = time.time()

@@ -136,15 +136,11 @@ class Scenario:
     # (table 984120) resolves a pile of decoys. The old rule is strictly looser,
     # so a game logged under the new one replays the same either way.
     claim_needs_presence: bool = True
-    # Whether a resolved town stays open to being fought over again (the
-    # "Counterforce" bundle, exploratory as of 2026-12-13, not yet a
-    # numbered game option). False is the rule as it has always been:
-    # resolution is permanent, and a town either side has lost is out of the
-    # game for good. True lets presence rebuild in a resolved town and lets
-    # either side declare there again — the Empire could already march into
-    # a town it had lost, this just lets a resolution follow; the rebels
-    # could not place cards into one it had won, and now they can too, same
-    # as into their own already-won ground. See design.md.
+    # Whether a resolved town can be fought over again (Counterforce,
+    # exploratory, simulator only, not yet a game option). False: resolution is
+    # permanent. True: either side may commit to a resolved town and declare
+    # there again, the holder adding the town's supply to its side. The town
+    # switches hands but never becomes unresolved, and only a switch scores.
     counterforce: bool = False
 
     # Whether resolution spends the troops committed to it. True is the real

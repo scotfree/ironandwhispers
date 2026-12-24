@@ -41,6 +41,11 @@ A slot always emits both tokens, NONE/NONE when it is not used, rather than the
 sequence shortening — the same reason a short hand is PAD-filled in the rebel's
 encoding: position has to mean the same decision on every turn for the position
 embedding to learn anything about it.
+
+**Under Counterforce** the town token packs (holder, what the cards could be
+worth at most, troops) for every town, as `encoding.py` does for the rebels. The
+middle number is the face-up presence plus the best card for each face-down one,
+all of it public, which is what the defence bonus has to be weighed against.
 """
 
 from __future__ import annotations
@@ -48,6 +53,8 @@ from __future__ import annotations
 from sim.engine import GameState, Side, legal_resolutions
 
 COUNT_BINS = 4   # 0, 1, 2, 3+
+HOLDERS = (None, Side.EMPIRE, Side.INSURGENCY)
+COUNTERFORCE_BINS = 6   # 0..5+, when resolved towns can be retaken
 MOVE_SLOTS = 3   # a stack of more than this costs more than one turn to move
 
 
@@ -59,11 +66,13 @@ class Vocabulary:
     """Token ids, derived from the scenario. One 'name a town' block, reused
     for the resolve target and for both ends of every move."""
 
-    def __init__(self, town_ids: list[str]):
+    def __init__(self, town_ids: list[str], counterforce: bool = False):
         self.town_ids = list(town_ids)
+        self.counterforce = counterforce
         n = len(self.town_ids)
 
-        self.n_town_states = COUNT_BINS * COUNT_BINS
+        self.n_town_states = (len(HOLDERS) * COUNTERFORCE_BINS * COUNT_BINS
+                              if counterforce else COUNT_BINS * COUNT_BINS)
         self.resolved_empire = self.n_town_states
         self.resolved_rebels = self.n_town_states + 1
         self.action_base = self.n_town_states + 2     # one id per town
@@ -77,6 +86,12 @@ class Vocabulary:
 
     def town_token(self, state: GameState, town_id: str) -> int:
         town = state.towns[town_id]
+        if self.counterforce:
+            most = (sum(c.presence for c in town.revealed)
+                    + len(town.pile) * state.scenario.max_card_presence)
+            return ((HOLDERS.index(town.winner) * COUNTERFORCE_BINS
+                     + _bin(most, COUNTERFORCE_BINS)) * COUNT_BINS
+                    + _bin(town.troops, COUNT_BINS))
         if town.resolved:
             return (self.resolved_empire if town.winner is Side.EMPIRE
                     else self.resolved_rebels)
@@ -125,4 +140,4 @@ class Vocabulary:
 
 
 def vocabulary(scenario) -> Vocabulary:
-    return Vocabulary([t.id for t in scenario.map.towns])
+    return Vocabulary([t.id for t in scenario.map.towns], scenario.counterforce)

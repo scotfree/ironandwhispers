@@ -28,6 +28,13 @@ The board tokens are *not* re-encoded after the resolve choice, even though
 resolving changes the board. The chosen action is fed back in as the next
 token, so the model can see what it did; re-encoding would cost another twelve
 forward passes per turn for one town's worth of change.
+
+**Under Counterforce a resolved town is still fought over**, so one token for
+"the Empire holds it" is not enough. The town token then packs (holder, card
+presence, troops) for every town, and presence gets finer bins, because the
+defence bonus moves the numbers that matter up to 4 and 5. Without the rule the
+vocabulary is unchanged, so earlier checkpoints still load; a checkpoint from
+one ruleset does not fit the other.
 """
 
 from __future__ import annotations
@@ -37,6 +44,8 @@ from sim.engine import GameState, Side, legal_resolutions
 PRESENCE_BINS = 4   # 0, 1, 2, 3+
 TROOP_BINS = 4      # 0, 1, 2, 3+
 HAND_BINS = 4       # a card worth 0, 1, 2, 3+
+HOLDERS = (None, Side.EMPIRE, Side.INSURGENCY)
+COUNTERFORCE_BINS = 6   # presence 0..5+, when resolved towns can be retaken
 
 
 def _bin(value: int, bins: int) -> int:
@@ -50,11 +59,13 @@ class Vocabulary:
     arithmetic rather than lookups.
     """
 
-    def __init__(self, town_ids: list[str]):
+    def __init__(self, town_ids: list[str], counterforce: bool = False):
         self.town_ids = list(town_ids)
+        self.counterforce = counterforce
         n = len(self.town_ids)
 
-        self.n_town_states = PRESENCE_BINS * TROOP_BINS
+        self.n_town_states = (len(HOLDERS) * COUNTERFORCE_BINS * TROOP_BINS
+                              if counterforce else PRESENCE_BINS * TROOP_BINS)
         self.resolved_empire = self.n_town_states
         self.resolved_rebels = self.n_town_states + 1
         self.hand_base = self.n_town_states + 2
@@ -70,6 +81,11 @@ class Vocabulary:
 
     def town_token(self, state: GameState, town_id: str) -> int:
         town = state.towns[town_id]
+        if self.counterforce:
+            presence = _bin(state.card_presence_in(town_id), COUNTERFORCE_BINS)
+            troops = _bin(state.troop_presence_in(town_id), TROOP_BINS)
+            return ((HOLDERS.index(town.winner) * COUNTERFORCE_BINS + presence)
+                    * TROOP_BINS + troops)
         if town.resolved:
             return (self.resolved_empire if town.winner is Side.EMPIRE
                     else self.resolved_rebels)
@@ -108,11 +124,11 @@ class Vocabulary:
         return legal
 
     def legal_placements(self, state: GameState, resolved_now: str | None) -> list[int]:
-        return [
-            self.action_id(t.id) for t in state.unresolved
-            if t.id != resolved_now
-        ]
+        still_open = [t for t in state.unresolved if t.id != resolved_now]
+        if still_open and self.counterforce:
+            return [self.action_id(tid) for tid in self.town_ids]
+        return [self.action_id(t.id) for t in still_open]
 
 
 def vocabulary(scenario) -> Vocabulary:
-    return Vocabulary([t.id for t in scenario.map.towns])
+    return Vocabulary([t.id for t in scenario.map.towns], scenario.counterforce)
