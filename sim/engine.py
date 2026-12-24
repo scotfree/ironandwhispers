@@ -235,22 +235,43 @@ def new_game(scenario: Scenario, rng: random.Random | None = None) -> GameState:
 # ---------------------------------------------------------------------------
 
 def resolve_town(state: GameState, town_id: str, declared_by: Side | None) -> Side:
-    """Flip a pile, score it, and freeze the town.
+    """Flip a pile, score it, and freeze the town — or, under Counterforce
+    (`scenario.counterforce`), re-open a town that was already decided once.
 
     `declared_by` is None for the simultaneous resolution triggered by deck
     exhaustion, where the presence requirement does not apply.
     """
     town = state.towns[town_id]
-    if town.resolved:
+    was_already_resolved = town.resolved
+    if was_already_resolved and not state.scenario.counterforce:
         raise IllegalMove(f"{town_id} is already resolved")
 
     # Both sides bring presence to a town; only what carries it differs.
     card_presence = sum(c.presence for c in town.cards)
     troop_presence = town.troops * state.scenario.unit.presence
 
-    if troop_presence > card_presence:
+    # Counterforce: a town that has already changed hands is dug in. Its own
+    # supply value — a location property, not the network-contribution number
+    # that reads 0 once the rebels hold it (see `town_supply`) — reinforces
+    # whichever side currently holds it, so taking dug-in ground back costs
+    # more than taking it cold. Fixed, not cumulative: flipping twice more
+    # does not stack it, and `town.winner` here is still the *previous*
+    # resolution's winner, since it is not overwritten until below.
+    defense_bonus = (
+        state.scenario.town_supply[town_id]
+        if was_already_resolved and state.scenario.counterforce
+        else 0
+    )
+    defended_troop_presence = troop_presence + (
+        defense_bonus if town.winner is Side.EMPIRE else 0
+    )
+    defended_card_presence = card_presence + (
+        defense_bonus if town.winner is Side.INSURGENCY else 0
+    )
+
+    if defended_troop_presence > defended_card_presence:
         winner = Side.EMPIRE
-    elif card_presence > troop_presence:
+    elif defended_card_presence > defended_troop_presence:
         winner = Side.INSURGENCY
     else:
         winner = Side.EMPIRE if state.scenario.empire_wins_ties else Side.INSURGENCY
@@ -258,16 +279,22 @@ def resolve_town(state: GameState, town_id: str, declared_by: Side | None) -> Si
     # You score what you take off the opponent, and, when the scenario scores
     # locations, the town itself. Symmetric: either side, the same value. The
     # end-of-game sweep comes through here too, so it pays the value as well.
-    points = card_presence if winner is Side.EMPIRE else troop_presence
-    location_points = (
-        state.scenario.town_value[town_id] if state.scenario.location_value else 0
-    )
+    #
+    # Only taking a town pays. Under Counterforce its holder may beat off a
+    # challenge, which costs the challenger what it committed and scores nothing.
+    previous_winner = town.winner
+    taken = winner is not previous_winner
+    points = location_points = 0
+    if taken:
+        points = card_presence if winner is Side.EMPIRE else troop_presence
+        if state.scenario.location_value:
+            location_points = state.scenario.town_value[town_id]
     state.scores[winner] += points + location_points
 
     stats.resolution(
         state, declared_by, winner, card_presence, troop_presence,
         points, 0 if winner is Side.EMPIRE else town.troops,
-        list(town.cards), location_points,
+        list(town.cards), location_points, previous_winner,
     )
 
     town.resolved = True
@@ -287,11 +314,14 @@ def resolve_town(state: GameState, town_id: str, declared_by: Side | None) -> Si
     else:
         town.troops = 0
 
+    flip = "re-resolved" if was_already_resolved else "resolved"
+    verb = "takes" if taken else "holds"
     who = "auto" if declared_by is None else declared_by.value
     state.log.append(
-        f"R{state.round_number}: {town.label} resolved ({who}) — "
-        f"rebels {card_presence} presence, Empire {troop_presence} presence — "
-        f"{winner.value} takes it, scoring {points}"
+        f"R{state.round_number}: {town.label} {flip} ({who}) — "
+        f"rebels {card_presence} presence, Empire {troop_presence} presence"
+        + (f", defender +{defense_bonus}" if defense_bonus else "") +
+        f" — {winner.value} {verb} it, scoring {points}"
         + (f" + {location_points} for the location" if location_points else "")
     )
     return winner
@@ -336,13 +366,15 @@ def component_of(state: GameState, town_id: str) -> set[str]:
 
 
 def town_supply(state: GameState, town_id: str) -> int:
-    """What a town gives the Empire, which is nothing once the rebels have won it.
+    """What a town gives the Empire, which is nothing while the rebels hold it.
 
-    An Insurgency victory denies the ground permanently. The Empire may march
-    back in — the town is resolved, so it can never be contested again — and it
-    will hold a line, but it will never feed one. That is what makes taking a
-    town worth something lasting to a side that cannot build a network of its
-    own: it does not capture supply, it destroys it.
+    An Insurgency victory denies the ground. The Empire may march back in and
+    hold a line, but not feed one — that is what makes taking a town worth
+    something to a side that cannot build a network of its own: it does not
+    capture supply, it destroys it. Without Counterforce this denial is
+    permanent, since the town can never be contested again; under Counterforce
+    it lasts only until the Empire takes the town back, since `town.winner` is
+    whoever won *most recently*, not whoever won first.
     """
     town = state.towns[town_id]
     if town.resolved and town.winner is Side.INSURGENCY:
@@ -429,12 +461,20 @@ def headroom(state: GameState, town_id: str) -> int:
 
 
 def _can_declare(state: GameState, town_id: str, side: Side) -> bool:
-    """Presence requirement (Decision 5)."""
+    """Presence requirement (Decision 5).
+
+    A resolved town is normally out of the game for good. Under Counterforce
+    it can be challenged: the side that lost it may declare wherever it has
+    presence, and the holder only when there is a challenge to beat off.
+    """
     if town_id not in state.towns:
         return False
     town = state.towns[town_id]
     if town.resolved:
-        return False
+        if not state.scenario.counterforce:
+            return False
+        if town.winner is side and not town_is_challenged(town):
+            return False
     if side is Side.EMPIRE:
         return town.troops > 0
     # Cards alone are not enough: a pile of nothing but decoys would tie an
@@ -445,7 +485,11 @@ def _can_declare(state: GameState, town_id: str, side: Side) -> bool:
 
 
 def legal_resolutions(state: GameState, side: Side) -> list[str]:
-    return [t.id for t in state.unresolved if _can_declare(state, t.id, side)]
+    # Under Counterforce a resolved town can still be a legal target, so the
+    # candidates are every town, not just the unresolved ones; `_can_declare`
+    # is still what actually decides.
+    towns = state.towns.values() if state.scenario.counterforce else state.unresolved
+    return [t.id for t in towns if _can_declare(state, t.id, side)]
 
 
 # ---------------------------------------------------------------------------
@@ -468,8 +512,7 @@ def apply_insurgency_turn(state: GameState, turn: InsurgencyTurn) -> None:
         resolve_town(state, turn.resolve, Side.INSURGENCY)
 
     # 2. Place. The whole hand must go out (Decision 6) — unless resolving just
-    #    closed the last open town, in which case there is nowhere legal left
-    #    and the game is about to end anyway.
+    #    closed the last open town, in which case the game is about to end.
     if not state.unresolved:
         if turn.placements:
             raise IllegalMove("no unresolved towns left to place into")
@@ -480,7 +523,7 @@ def apply_insurgency_turn(state: GameState, turn: InsurgencyTurn) -> None:
     for town_id, indices in turn.placements.items():
         if town_id not in state.towns:
             raise IllegalMove(f"unknown town {town_id!r}")
-        if state.towns[town_id].resolved:
+        if state.towns[town_id].resolved and not state.scenario.counterforce:
             raise IllegalMove(f"{town_id} is resolved; no cards may be placed there")
         placed_indices.extend(indices)
 
@@ -564,8 +607,9 @@ def apply_empire_turn(state: GameState, turn: EmpireTurn) -> None:
         if src not in state.towns or dst not in state.towns:
             raise IllegalMove(f"unknown town in move {src!r} -> {dst!r}")
         source, dest = state.towns[src], state.towns[dst]
-        # Resolved towns are ordinary terrain for movement: pacified, passable,
-        # simply no longer contestable. Troops move freely in and out.
+        # Resolved towns are ordinary terrain for movement, resolved or not —
+        # not newly contestable just by marching in (that still needs a
+        # declare), but never off limits. Troops move freely in and out.
         if dst not in source.neighbors:
             raise IllegalMove(f"{dst} is not adjacent to {src}")
         departed[src] = departed.get(src, 0) + quantity
@@ -593,9 +637,12 @@ def apply_empire_turn(state: GameState, turn: EmpireTurn) -> None:
         state.log.append(f"R{state.round_number}: Empire moves {summary}")
 
     # 4. Look. Every troop that did not move peeks; peeks stack per town.
+    #    A resolved town's pile is only ever non-empty under Counterforce,
+    #    where presence can rebuild after the fact and a look should still
+    #    find something — so the check is pile emptiness alone.
     looked = 0
     for town in state.towns.values():
-        if town.resolved or not town.pile:  # nothing left face down to read
+        if not town.pile:  # nothing left face down to read
             continue
         # town.troops already reflects both departures and arrivals, so the
         # troops that held still are whatever is left once arrivals are removed.
@@ -778,7 +825,9 @@ def prepare_turn(state: GameState) -> None:
     if state.game_over:
         return
 
-    # The board can run out before the deck does.
+    # The board can run out before the deck does. Counterforce keeps this
+    # ending: a town only ever switches hands, it never becomes unresolved
+    # again, which is what stops retaking from stretching the game.
     if not state.unresolved:
         _end_game(state, "every town resolved", stats.END_BOARD)
         return
@@ -820,6 +869,17 @@ def town_is_uncontested(town: Town) -> bool:
     return town.troops == 0 and sum(c.presence for c in town.cards) == 0
 
 
+def town_is_challenged(town: Town) -> bool:
+    """Whether the side that lost this resolved town has presence in it again.
+
+    Only reachable under Counterforce for the rebels, who otherwise cannot
+    place there; Empire troops may stand in a town the rebels won either way.
+    """
+    if not town.resolved:
+        return False
+    return town.card_count > 0 if town.winner is Side.EMPIRE else town.troops > 0
+
+
 def _end_game(state: GameState, reason: str, code: str = stats.END_BOARD) -> None:
     """Resolve everything anybody committed to, all at once.
 
@@ -827,11 +887,20 @@ def _end_game(state: GameState, reason: str, code: str = stats.END_BOARD) -> Non
     declare a resolution (Decision 5), and that holds for the sweep too: such a
     town is worth nothing to either side by definition, and handing it to
     whoever wins ties is noise on the board and in the log.
+
+    Under Counterforce a challenge still standing is settled as well, so what
+    was committed to a retake counts even if the game ends first.
     """
     state.log.append(f"R{state.round_number}: game ends — {reason}")
+    challenged = (
+        [t for t in state.resolved if town_is_challenged(t)]
+        if state.scenario.counterforce else []
+    )
     for town in list(state.unresolved):
         if town_is_uncontested(town):
             continue
+        resolve_town(state, town.id, declared_by=None)
+    for town in challenged:
         resolve_town(state, town.id, declared_by=None)
     state.game_over = True
     stats.game_ended(state, code)

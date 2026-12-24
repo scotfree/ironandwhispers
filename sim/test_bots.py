@@ -21,6 +21,8 @@ from .bots import (
     ImperialMonolithBot,
     Mist2Insurgency,
     MistBot,
+    MistForceInsurgency,
+    MonoForceEmpire,
     MonoLocEmpire,
     MonoOddsEmpire,
     pile_distribution,
@@ -862,3 +864,73 @@ def test_monoodds_plays_whole_games_legally():
                     state = play_game(scenario_, MonoOddsEmpire(risk=risk),
                                       rebels(random.Random(seed_)), random.Random(seed_))
                     assert state.game_over
+
+
+# Counterforce: MonoForce and MistForce
+# ---------------------------------------------------------------------------
+
+def test_the_counterforce_bots_play_exactly_as_before_without_the_rule():
+    for location_value in (True, False):
+        real = load_scenario("baseline", location_value=location_value)
+        for seed_ in range(10):
+            old = play_game(real, MonoLocEmpire(), Mist2Insurgency(), random.Random(seed_))
+            new = play_game(real, MonoForceEmpire(), MistForceInsurgency(), random.Random(seed_))
+            assert new.log == old.log
+
+
+def test_the_counterforce_bots_play_whole_games_legally():
+    for location_value in (True, False):
+        real = load_scenario("baseline", location_value=location_value, counterforce=True)
+        for seed_ in range(10):
+            for empire in (MonoLocEmpire, MonoForceEmpire):
+                for rebels in (Mist2Insurgency, MistForceInsurgency):
+                    assert play_game(real, empire(), rebels(), random.Random(seed_)).game_over
+
+
+def test_monoforce_marches_on_rebel_ground_it_can_certainly_retake():
+    st = board(map=fan_map(supply=2), counterforce=True)
+    won_by(st, "b", Side.INSURGENCY)
+    st.towns["b"].revealed = [Card(uid=900, type_id="influence1", presence=1)]
+    for town_id in "acd":      # nothing open to claim instead
+        won_by(st, town_id, Side.EMPIRE)
+
+    # One card and a bonus of 2: three troops tie it, and ties are the Empire's.
+    # One stays behind to hold a, so it takes four to send three.
+    st.towns["a"].troops = 4
+    assert ("a", "b", 3) in MonoForceEmpire().choose(st).moves
+    st.towns["a"].troops = 3
+    assert all(dst != "b" for _, dst, _ in MonoForceEmpire().choose(st).moves)
+
+
+def test_monoforce_holds_won_ground_the_bonus_still_covers():
+    st = board(map=fan_map(supply=2), counterforce=True)
+    for town_id in "acd":
+        won_by(st, town_id, Side.EMPIRE)
+    st.towns["a"].troops = 2
+    st.towns["b"].troops = 1
+    won_by(st, "b", Side.EMPIRE)
+    seed(st, "b", 3)     # three at worst, against one troop and a bonus of 2
+    assert all(src != "b" for src, _, _ in MonoForceEmpire().choose(st).moves)
+    seed(st, "b", 1)     # four at worst: now it could be lost
+    plan = MonoForceEmpire().choose(st)
+    assert any(src == "b" for src, _, _ in plan.moves)
+
+
+def test_mistforce_pays_the_defence_bonus_to_take_a_town_back():
+    st = rebel_board(hand=(1, 1, 1), counterforce=True, map=fan_map(supply=1))
+    won_by(st, "b", Side.EMPIRE)
+    st.towns["b"].troops = 1
+    plan = MistForceInsurgency().choose(st)
+    assert len(placed_in(plan, "b")) == 3, "one troop, a bonus of 1, and one to be ahead"
+    assert not placed_in(Mist2Insurgency().choose(st), "b")
+
+
+def test_mistforce_does_not_close_the_last_open_town_when_that_loses():
+    st = rebel_board(hand=(1, 1, 1), counterforce=True)
+    for town_id in "acd":
+        won_by(st, town_id, Side.EMPIRE)
+    seed(st, "b", 2)
+    st.scores[Side.EMPIRE] = 5
+    assert MistForceInsurgency().choose(st).resolve is None
+    st.scores[Side.INSURGENCY] = 6
+    assert MistForceInsurgency().choose(st).resolve == "b"

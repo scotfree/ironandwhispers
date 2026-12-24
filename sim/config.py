@@ -136,6 +136,16 @@ class Scenario:
     # (table 984120) resolves a pile of decoys. The old rule is strictly looser,
     # so a game logged under the new one replays the same either way.
     claim_needs_presence: bool = True
+    # Whether a resolved town stays open to being fought over again (the
+    # "Counterforce" bundle, exploratory as of 2026-12-13, not yet a
+    # numbered game option). False is the rule as it has always been:
+    # resolution is permanent, and a town either side has lost is out of the
+    # game for good. True lets presence rebuild in a resolved town and lets
+    # either side declare there again — the Empire could already march into
+    # a town it had lost, this just lets a resolution follow; the rebels
+    # could not place cards into one it had won, and now they can too, same
+    # as into their own already-won ground. See design.md.
+    counterforce: bool = False
 
     # Whether resolution spends the troops committed to it. True is the real
     # rule; False exists so the notebook can reproduce the experiment that
@@ -369,6 +379,7 @@ def load_scenario(scenario_id: str, **overrides) -> Scenario:
         location_value=raw.get("location_value", False),
         rebels_hold_cards=raw.get("rebels_hold_cards", False),
         claim_needs_presence=raw.get("claim_needs_presence", True),
+        counterforce=raw.get("counterforce", False),
     )
 
     for key, value in overrides.items():

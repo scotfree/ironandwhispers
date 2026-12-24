@@ -29,9 +29,11 @@ from .engine import (
     production_capacity,
     production_sites,
     resolve_town,
+    town_is_challenged,
     town_production,
     town_supply,
     troops_in,
+    winner,
 )
 
 
@@ -87,6 +89,14 @@ class EmpireBelief:
         town = self.state.towns[town_id]
         known = sum(c.presence for c in town.revealed)
         return known + len(town.pile) * self.unknown_rate
+
+
+def _defense_bonus(state: GameState, town) -> int:
+    """Counterforce only: how much a resolved town reinforces its holder (see
+    `resolve_town`). Always add it to the holder's side of a comparison."""
+    if not state.scenario.counterforce or not town.resolved:
+        return 0
+    return state.scenario.town_supply[town.id]
 
 
 # ---------------------------------------------------------------------------
@@ -193,14 +203,21 @@ class HeuristicInsurgency:
 
     def choose(self, state: GameState) -> InsurgencyTurn:
         troop_presence_of = state.troop_presence_in
-        open_towns = [t for t in state.unresolved]
+        # Counterforce: a resolved town is still a legal target, so it is a
+        # candidate too, not just the unresolved ones.
+        open_towns = (
+            list(state.towns.values()) if state.scenario.counterforce
+            else list(state.unresolved)
+        )
 
         # Resolution happens first in the turn (Decision 4), so it is decided
         # against the board as it stands, not against what we are about to do.
         resolve = self._resolution(state, open_towns, troop_presence_of)
         if resolve is not None:
             open_towns = [t for t in open_towns if t.id != resolve]
-        if not open_towns:
+        # Closing the last unresolved town ends the game, even when resolved
+        # towns could still be placed in.
+        if all(t.id == resolve for t in state.unresolved):
             return InsurgencyTurn(placements={}, resolve=resolve)
 
         # Cards are graded, so commit by value rather than by count: spending
@@ -225,7 +242,13 @@ class HeuristicInsurgency:
         for town in targets:
             if not presence_idx:
                 break
-            needed = troop_presence_of(town.id) - state.card_presence_in(town.id) + self.margin
+            bonus = _defense_bonus(state, town)
+            if town.winner is Side.INSURGENCY:
+                bonus = -bonus
+            needed = (
+                troop_presence_of(town.id) + bonus
+                - state.card_presence_in(town.id) + self.margin
+            )
             chosen: list[int] = []
             committed = 0
             while presence_idx and committed < needed:
@@ -267,7 +290,10 @@ class HeuristicInsurgency:
                 continue
             card_presence = state.card_presence_in(town.id)
             troop_presence = troop_presence_of(town.id)
-            if card_presence > troop_presence and troop_presence > best_value:
+            if town.winner is Side.INSURGENCY:
+                continue  # already ours: beating off a challenge scores nothing
+            needed = troop_presence + _defense_bonus(state, town)
+            if card_presence > needed and troop_presence > best_value:
                 best_value, resolve = troop_presence, town.id
         return resolve
 
@@ -290,7 +316,12 @@ class HeuristicEmpire:
 
     def choose(self, state: GameState) -> EmpireTurn:
         belief = EmpireBelief(state)
-        open_towns = [t for t in state.unresolved]
+        # Counterforce: a resolved town is still a legal target, so it is a
+        # candidate too, not just the unresolved ones.
+        open_towns = (
+            list(state.towns.values()) if state.scenario.counterforce
+            else list(state.unresolved)
+        )
 
         # Resolution happens first in the turn (Decision 4), so it is judged on
         # the troops standing now — there is no marching in and cashing out.
@@ -299,9 +330,12 @@ class HeuristicEmpire:
         for town in open_towns:
             if town.troops <= 0:
                 continue
+            if town.winner is Side.EMPIRE:
+                continue  # already ours: beating off a challenge scores nothing
             estimate = belief.estimated_presence(town.id)
             troop_presence = town.troops * state.scenario.unit.presence
-            if troop_presence < estimate * self.confidence:
+            needed = estimate * self.confidence + _defense_bonus(state, town)
+            if troop_presence < needed:
                 continue
             if not self.shrink and estimate < self.min_score:
                 continue
@@ -344,13 +378,18 @@ class HeuristicEmpire:
                 continue
             best = max(neighbors, key=lambda n: belief.estimated_presence(n))
 
-            if town.resolved:
+            if town.resolved and not state.scenario.counterforce:
                 # Nothing left to win here. March toward whatever is still live.
                 moves.append((town.id, best, town.troops))
                 continue
 
             estimate = belief.estimated_presence(town.id)
             troop_presence = town.troops * state.scenario.unit.presence
+            bonus = _defense_bonus(state, town)
+            if town.winner is Side.EMPIRE:
+                troop_presence += bonus
+            else:
+                troop_presence -= bonus
             if estimate > 0 and troop_presence >= estimate * self.confidence:
                 continue  # hold: we think we win here already
             if belief.estimated_presence(best) > estimate:
@@ -1351,6 +1390,117 @@ class MonoOddsEmpire(MonoLocEmpire):
         )
 
 
+class MonoForceEmpire(MonoLocEmpire):
+    """MonoLoc, playing Counterforce: takes towns back and defends its own.
+
+    MonoLoc treats a resolved town as settled, which Counterforce makes false.
+    With the rule off this bot is MonoLoc, turn for turn. With it on:
+
+    1. **The defence bonus is in the arithmetic.** What a pile threatens is
+       worked out against the holder, so one troop in a won town is safe from
+       a pile one troop in an open town would leave.
+    2. **Rebel-won ground is a target.** The army marches on it when it is
+       certain to beat the cards and the bonus together. It is no longer a
+       refuge: a troop standing there can be beaten.
+    3. **Beating off a challenge** is worth a turn's resolution only when
+       nothing pays and the town could fall next turn.
+
+    400 games against MistForce with the rule on: 34% under capture-only
+    scoring and 26% with location value, where MonoLoc takes 22% and 17%. A
+    retreat margin of 1 or 2 is much worse (9% and 1%), as it was for MonoLoc.
+    Closing the last open town only when ahead was tried and changed nothing.
+    """
+
+    @staticmethod
+    def worst_case(state: GameState, town) -> int:
+        """What Empire troops here must match to be certain of the town."""
+        cards = GlobEmpire.worst_case(state, town)
+        bonus = _defense_bonus(state, town)
+        return max(0, cards - bonus) if town.winner is Side.EMPIRE else cards + bonus
+
+    def _safe_with(self, board: GameState, town_id: str, troops: int) -> bool:
+        if not board.scenario.counterforce:
+            return super()._safe_with(board, town_id, troops)
+        town = board.towns[town_id]
+        return troops * board.scenario.unit.presence >= self.worst_case(board, town) - self.retreat_margin
+
+    @staticmethod
+    def _prize(board: GameState, belief: EmpireBelief, town) -> float:
+        """Expected points for taking a town the Empire does not hold."""
+        value = board.scenario.town_value[town.id] if board.scenario.location_value else 0
+        return belief.estimated_presence(town.id) + value
+
+    def _resolution(self, board: GameState) -> str | None:
+        if not board.scenario.counterforce:
+            return super()._resolution(board)
+        belief = EmpireBelief(board)
+        presence = board.scenario.unit.presence
+        reach = board.scenario.hand_size * board.scenario.max_card_presence
+        best, best_key = None, None
+        for town_id in legal_resolutions(board, Side.EMPIRE):
+            town = board.towns[town_id]
+            strength = town.troops * presence
+            if strength < self.worst_case(board, town):
+                continue
+            if town.winner is Side.EMPIRE:
+                if strength >= self.worst_case(board, town) + reach:
+                    continue  # still safe after another whole hand
+                key = (0, 0.0, town.troops, town_id)
+            else:
+                prize = self._prize(board, belief, town)
+                key = (1, prize, town_production(board, town_id), town_id)
+            if best_key is None or key > best_key:
+                best, best_key = town_id, key
+        return best
+
+    def _withdraw_the_exposed(self, board, army, available, commit) -> None:
+        super()._withdraw_the_exposed(board, army, available, commit)
+        if not board.scenario.counterforce:
+            return
+        for town in sorted(board.resolved, key=lambda t: t.id):
+            if town.id == army or available(town.id) <= 0:
+                continue
+            if self._safe_with(board, town.id, town.troops):
+                continue
+            retreat = self._retreat_to(board, town)
+            if retreat is not None and retreat != town.id:
+                commit(town.id, retreat, available(town.id))
+
+    def _march_the_army(self, board, army, available, commit) -> str:
+        if not board.scenario.counterforce:
+            return super()._march_the_army(board, army, available, commit)
+        belief = EmpireBelief(board)
+        here = board.towns[army]
+        keep = 1 if here.winner is Side.EMPIRE and self._safe_with(board, army, 1) else 0
+        moving = available(army) - keep
+        if moving <= 0:
+            return army
+
+        def arriving_safe(target_id: str) -> bool:
+            return self._safe_with(board, target_id, board.towns[target_id].troops + moving)
+
+        # Mid-siege: stay to collect on ground taken by this same rule.
+        if (here.winner is not Side.EMPIRE and here.card_count > 0
+                and self._safe_with(board, army, here.troops)):
+            return army
+
+        targets = {t.id: self._prize(board, belief, t) for t in board.towns.values()
+                   if t.winner is not Side.EMPIRE and t.card_count > 0}
+        near = [n for n in here.neighbors if targets.get(n, 0) > 0 and arriving_safe(n)]
+        if near:
+            best = max(near, key=lambda n: (targets[n], board.scenario.town_production[n],
+                                            board.scenario.town_supply[n], n))
+        else:
+            best = self._step_toward(board, army, set(targets) - {army})
+            if best is None or not arriving_safe(best):
+                best = None
+                if not self._safe_with(board, army, here.troops):
+                    best, moving = self._retreat_to(board, here), available(army)
+        if best is not None and commit(army, best, moving):
+            return best
+        return army
+
+
 # ---------------------------------------------------------------------------
 # The Insurgency that plays the map
 # ---------------------------------------------------------------------------
@@ -1427,6 +1577,11 @@ class MistBot:
 
     # -- phase 2: placement --------------------------------------------------
 
+    @staticmethod
+    def _lead_cost(board: GameState, town) -> int:
+        """Presence still needed here to be ahead by one."""
+        return board.troop_presence_in(town.id) - board.card_presence_in(town.id) + 1
+
     def _placements(self, board: GameState) -> dict[str, list[int]]:
         """Where the whole hand goes, deciding one commitment at a time.
 
@@ -1459,8 +1614,7 @@ class MistBot:
                 break
             if best_target is None:
                 best_target = target
-            needed = (board.troop_presence_in(target)
-                      - board.card_presence_in(target) + 1)
+            needed = self._lead_cost(board, board.towns[target])
             while real and needed > 0:
                 index = real.pop(0)
                 needed -= board.hand[index].presence
@@ -1609,6 +1763,76 @@ class Mist2Insurgency(MistBot):
         return best
 
 
+class MistForceInsurgency(Mist2Insurgency):
+    """Mist2, playing Counterforce: attacks won towns and defends its own.
+
+    With the rule off this bot is Mist2, card for card. With it on, every town
+    the rebels do not hold is a target, at the cost the defence bonus sets;
+    a town they do hold is worth cards only while Empire troops stand in it;
+    and because the rebels can see every card, they close the last open town
+    only when the final count is a win — which is worth 15 to 20 points of win
+    rate against MonoForce on its own.
+    """
+
+    @staticmethod
+    def _lead_cost(board: GameState, town) -> int:
+        """Presence still needed here to win this town, or keep it."""
+        bonus = _defense_bonus(board, town)
+        if town.winner is Side.INSURGENCY:
+            bonus = -bonus
+        return board.troop_presence_in(town.id) + bonus - board.card_presence_in(town.id) + 1
+
+    @staticmethod
+    def _prize(board: GameState, town) -> int:
+        value = board.scenario.town_value[town.id] if board.scenario.location_value else 0
+        return board.troop_presence_in(town.id) + value
+
+    def _resolution(self, board: GameState) -> str | None:
+        if not board.scenario.counterforce:
+            return super()._resolution(board)
+        closing = len(board.unresolved) == 1
+        best, best_key = None, None
+        for town_id in legal_resolutions(board, Side.INSURGENCY):
+            town = board.towns[town_id]
+            if self._lead_cost(board, town) > 0:
+                continue
+            if closing and not town.resolved and not self._wins_by_closing(board, town_id):
+                continue
+            taking = town.winner is not Side.INSURGENCY
+            key = (taking, self._prize(board, town) if taking else town.troops,
+                   _adjacent_occupied(board, town), town_id)
+            if best_key is None or key > best_key:
+                best, best_key = town_id, key
+        return best
+
+    @staticmethod
+    def _wins_by_closing(board: GameState, town_id: str) -> bool:
+        """Settle the board exactly as the engine would and read the winner."""
+        end = board.clone()
+        resolve_town(end, town_id, Side.INSURGENCY)
+        for town in [t for t in end.resolved if town_is_challenged(t)]:
+            resolve_town(end, town.id, None)
+        return winner(end) is Side.INSURGENCY
+
+    def _lead_target(self, board: GameState, real: list[int]) -> str | None:
+        if not board.scenario.counterforce:
+            return super()._lead_target(board, real)
+        budget = sum(board.hand[i].presence for i in real)
+        best, best_key = None, None
+        for town in board.towns.values():
+            if town.winner is Side.INSURGENCY and town.troops == 0:
+                continue
+            if town.winner is None and town.troops == 0:
+                continue  # open ground: _arrival_target's question
+            cost = self._lead_cost(board, town)
+            if cost <= 0 or cost > budget:
+                continue
+            key = (-self._prize(board, town), cost, _adjacent_troops(board, town), town.id)
+            if best_key is None or key < best_key:
+                best, best_key = town.id, key
+        return best
+
+
 def _overage(state: GameState) -> int:
     """Troops across the whole board that their networks cannot feed."""
     return sum(
@@ -1704,6 +1928,7 @@ EMPIRE_BOTS = {
     "monolith": ImperialMonolithBot,
     "monoloc": MonoLocEmpire,
     "monoodds": MonoOddsEmpire,
+    "monoforce": MonoForceEmpire,
 }
 
 INSURGENCY_BOTS = {
@@ -1711,4 +1936,5 @@ INSURGENCY_BOTS = {
     "heuristic": HeuristicInsurgency,
     "mist": MistBot,
     "mist2": Mist2Insurgency,
+    "mistforce": MistForceInsurgency,
 }
