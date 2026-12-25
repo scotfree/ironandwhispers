@@ -1,0 +1,21 @@
+# Trained models kept from `gpt/runs/`
+
+`gpt/runs/` is gitignored, so the final models of the runs worth keeping are copied here as
+`<run>-<side>.json`: weights, optimizer state, the scenario overrides they were trained under and
+their last evaluation. Any of them can be passed to `gpt.selfplay` as `--rebel` or `--empire`
+(with `--empire-arch t3`; every Empire here is a T3). None of these is what BGA runs: that is
+`gpt/weights/`.
+
+| run | rules | what it was |
+|---|---|---|
+| `empire-t3` | location value | the first T3 Empire |
+| `rebel-cont` | location value | a continued rebel |
+| `t3sp1` to `t3sp4` | location value | rebel against the T3 Empire, each run continuing the last |
+| `cf-clone` | Counterforce | rebel copied from MistForce, before any self-play |
+| `cf1` | Counterforce | self-play. The rebel learned to stop claiming and collect every town in the end-of-game sweep |
+| `cf2` | Counterforce, `final_settling` off | self-play, rebel from `cf-clone`, Empire from `cf1`. The rebel learned to keep the game going while the Empire bots starved themselves |
+
+The Counterforce models have a larger vocabulary (they see who holds a resolved town), so they do
+not load under the ordinary rules, nor the others under Counterforce. `cf1` and `cf2` were trained
+against the Empire bots as they were before the build and open-ground fixes of 2026-12-25, so
+their recorded evaluations overstate the rebels.
