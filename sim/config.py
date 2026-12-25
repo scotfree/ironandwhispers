@@ -142,6 +142,12 @@ class Scenario:
     # there again, the holder adding the town's supply to its side. The town
     # switches hands but never becomes unresolved, and only a switch scores.
     counterforce: bool = False
+    # Whether the end of the game resolves what is still standing (Decision 1).
+    # True is the real rule. False (exploratory, 2026-12-25, simulator only):
+    # open towns stay open and standing challenges lapse, so only a resolution
+    # declared during play scores. Decision 1's stalling worry is answered
+    # differently: the deck still ends the game, and waiting earns nothing.
+    final_settling: bool = True
 
     # Whether resolution spends the troops committed to it. True is the real
     # rule; False exists so the notebook can reproduce the experiment that
@@ -376,6 +382,7 @@ def load_scenario(scenario_id: str, **overrides) -> Scenario:
         rebels_hold_cards=raw.get("rebels_hold_cards", False),
         claim_needs_presence=raw.get("claim_needs_presence", True),
         counterforce=raw.get("counterforce", False),
+        final_settling=raw.get("final_settling", True),
     )
 
     for key, value in overrides.items():

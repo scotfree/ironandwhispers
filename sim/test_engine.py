@@ -1193,3 +1193,54 @@ def test_counterforce_games_terminate_and_keep_their_books():
                     + s["open_locations"] == len(st.towns))
             assert s["rebels_score"] == (s["rebels_points_battle"]
                 + s["rebels_points_starvation"] + s["rebels_points_locations"])
+
+
+# ---------------------------------------------------------------------------
+# final_settling off (exploratory, 2026-12-25): the end of the game pays nobody.
+# ---------------------------------------------------------------------------
+
+def _an_open_pile_and_a_challenge(**overrides):
+    st = state(counterforce=True, location_value=True, **overrides)
+    st.towns["a"].troops = 1
+    resolve_town(st, "a", Side.EMPIRE)
+    st.towns["a"].troops = 0
+    seed_pile(st, "a", presence=5)
+    seed_pile(st, "b", presence=1)
+    st.deck.clear()
+    st.hand.clear()
+    st.to_move = Side.INSURGENCY
+    before = dict(st.scores)
+    prepare_turn(st)
+    assert st.game_over
+    return st, before
+
+
+def test_final_settling_is_on_by_default():
+    st, before = _an_open_pile_and_a_challenge()
+    assert st.towns["a"].winner is Side.INSURGENCY
+    assert st.towns["b"].winner is Side.INSURGENCY
+    assert st.scores[Side.INSURGENCY] > before[Side.INSURGENCY]
+
+
+def test_without_final_settling_the_end_scores_nothing_and_moves_nothing():
+    st, before = _an_open_pile_and_a_challenge(final_settling=False)
+    assert st.scores == before
+    assert st.towns["a"].winner is Side.EMPIRE
+    assert not st.towns["b"].resolved
+
+
+def test_without_final_settling_strong_bots_play_legal_whole_games():
+    from .bots import (MistForceInsurgency, Mist2Insurgency, MonoForceEmpire,
+                       MonoLocEmpire)
+    from .engine import play_game
+
+    for cf in (False, True):
+        real = load_scenario("baseline", counterforce=cf, location_value=True,
+                             final_settling=False)
+        for empire, rebels in ((MonoForceEmpire, MistForceInsurgency),
+                               (MonoLocEmpire, Mist2Insurgency)):
+            for seed in range(10):
+                rng = random.Random(seed)
+                st = play_game(real, empire(rng), rebels(rng), rng)
+                assert st.game_over
+                assert not any("(auto)" in line for line in st.log)

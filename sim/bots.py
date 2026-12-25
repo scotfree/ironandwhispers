@@ -1810,8 +1810,9 @@ class MistForceInsurgency(Mist2Insurgency):
         """Settle the board exactly as the engine would and read the winner."""
         end = board.clone()
         resolve_town(end, town_id, Side.INSURGENCY)
-        for town in [t for t in end.resolved if town_is_challenged(t)]:
-            resolve_town(end, town.id, None)
+        if board.scenario.final_settling:
+            for town in [t for t in end.resolved if town_is_challenged(t)]:
+                resolve_town(end, town.id, None)
         return winner(end) is Side.INSURGENCY
 
     def _lead_target(self, board: GameState, real: list[int]) -> str | None:

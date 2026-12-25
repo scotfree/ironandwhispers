@@ -890,8 +890,15 @@ def _end_game(state: GameState, reason: str, code: str = stats.END_BOARD) -> Non
 
     Under Counterforce a challenge still standing is settled as well, so what
     was committed to a retake counts even if the game ends first.
+
+    With `scenario.final_settling` off none of this happens: what nobody
+    declared during play stays as it stands and pays nobody.
     """
     state.log.append(f"R{state.round_number}: game ends — {reason}")
+    if not state.scenario.final_settling:
+        state.game_over = True
+        stats.game_ended(state, code)
+        return
     challenged = (
         [t for t in state.resolved if town_is_challenged(t)]
         if state.scenario.counterforce else []
