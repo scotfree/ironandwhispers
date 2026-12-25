@@ -1411,33 +1411,31 @@ final class Bots
     private static function globProduction(Scenario $scenario, array $standing, array $board): array
     {
         $produce = [];
-        $spare = [];
+        // A copy: PHP arrays are values, so the caller's board is untouched.
+        $after = $board;
 
         foreach (Rules::productionSites($standing, $scenario->productionCost) as $site) {
-            $component = Rules::componentOf($board, $site);
-            if (!$component) {
-                // A site the garrison has marched out of is its own little
-                // network once the new troops appear in it: nothing links to
-                // it, so it is fed by its own supply and nothing else.
-                $component = [$site];
-            }
+            // Where the garrison has marched out, the new troop joins whatever
+            // network stands next door, so it is that network's room that
+            // counts. Taking the site as a network of its own had the bots
+            // raise a troop a turn beside a starving army (2026-12-25).
+            $garrison = (int) $after[$site]['troops'];
+            $after[$site]['troops'] = max($garrison, 1);
+            $component = Rules::componentOf($after, $site);
+            $after[$site]['troops'] = $garrison;
 
-            $key = implode(',', $component);
-            if (!isset($spare[$key])) {
-                $spare[$key] = max(
-                    0,
-                    Rules::ceiling($board, $component, $scenario->supplyPerTroop)
-                        - Rules::troopsIn($board, $component),
-                );
-            }
-
+            $room = max(
+                0,
+                Rules::ceiling($after, $component, $scenario->supplyPerTroop)
+                    - Rules::troopsIn($after, $component),
+            );
             $want = min(
                 Rules::productionCapacity($standing, $site, $scenario->productionCost),
-                $spare[$key],
+                $room,
             );
             if ($want > 0) {
                 $produce[$site] = $want;
-                $spare[$key] -= $want;
+                $after[$site]['troops'] = $garrison + $want;
             }
         }
 
@@ -2213,6 +2211,16 @@ final class Bots
                 if (!$town['resolved'] && (count($town['pile']) + count($town['revealed'])) > 0
                     && $townId !== $army) {
                     $seeded[] = (string) $townId;
+                }
+            }
+            if (!$seeded && $claims) {
+                // MonoLoc's: empty open ground out of a claim's reach still has
+                // to be walked to, or the last open town is never closed. The
+                // Monolith has no use for it.
+                foreach ($board as $townId => $town) {
+                    if (!$town['resolved'] && (int) $town['troops'] === 0 && $townId !== $army) {
+                        $seeded[] = (string) $townId;
+                    }
                 }
             }
             $step = self::monolithStepToward($board, $army, $seeded, $claims);

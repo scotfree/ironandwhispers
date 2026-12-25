@@ -934,3 +934,73 @@ def test_mistforce_does_not_close_the_last_open_town_when_that_loses():
     assert MistForceInsurgency().choose(st).resolve is None
     st.scores[Side.INSURGENCY] = 6
     assert MistForceInsurgency().choose(st).resolve == "b"
+
+
+# ---------------------------------------------------------------------------
+# Two faults the rebel GPT farmed under Counterforce (2026-12-25). Both are
+# older than Counterforce and are tested with it off.
+# ---------------------------------------------------------------------------
+
+def _grid_board(**overrides):
+    st = new_game(load_scenario("baseline", **overrides), random.Random(0))
+    for town in st.towns.values():
+        town.troops = 0
+    st.to_move = Side.EMPIRE
+    return st
+
+
+def _settled(st, winner=Side.INSURGENCY, but=()):
+    for town in st.towns.values():
+        if town.id not in but:
+            town.resolved, town.winner = True, winner
+
+
+def test_no_troop_is_raised_in_an_empty_factory_beside_an_army_that_is_starving():
+    st = _grid_board()
+    _settled(st, Side.EMPIRE)
+    st.towns["harrow"].troops = 1
+    st.towns["kirn"].troops = 5
+    # Everlan is empty and would feed two on its own, but it joins Harrow
+    after = st.clone()
+    assert "everlan" not in GlobEmpire(random.Random(0))._production(st, after)
+    assert after.towns["everlan"].troops == 0
+
+
+def test_an_empty_factory_standing_alone_still_builds():
+    st = _grid_board()
+    _settled(st, Side.EMPIRE)
+    st.towns["larrow"].troops = 1
+    assert GlobEmpire(random.Random(0))._production(st, st.clone()) == {"everlan": 1, "kirn": 1}
+
+
+def test_monoloc_walks_to_the_last_open_town_even_when_it_is_empty():
+    st = _grid_board(location_value=True)
+    _settled(st, Side.EMPIRE, but=("ashford",))
+    st.towns["harrow"].troops = 6
+    bots = {bot: bot(random.Random(0)) for bot in (MonoLocEmpire, ImperialMonolithBot)}
+    kept = {}
+    for bot, player in bots.items():
+        at = st.clone()
+        player._march_the_army(at, "harrow", lambda t: at.towns[t].troops, _mover(at))
+        kept[bot] = at.towns["harrow"].troops
+    # MonoLoc sets off, leaving its picket; the Monolith plays for captures
+    assert kept == {MonoLocEmpire: 1, ImperialMonolithBot: 6}
+
+
+def test_monoloc_closes_a_board_with_one_empty_town_left():
+    st = _grid_board(location_value=True)
+    _settled(st, Side.EMPIRE, but=("ashford",))
+    st.towns["harrow"].troops = 3
+    bot = MonoLocEmpire(random.Random(0))
+    for _ in range(5):
+        st.to_move = Side.EMPIRE
+        apply_empire_turn(st, bot.choose(st))
+    assert st.towns["ashford"].winner is Side.EMPIRE
+
+
+def _mover(board):
+    def commit(src, dst, quantity):
+        board.towns[src].troops -= quantity
+        board.towns[dst].troops += quantity
+        return True
+    return commit

@@ -94,3 +94,57 @@ function test_monoloc_decides_exactly_what_the_simulator_decides(): void
         count($mismatches) . ' of ' . count($lines) . ' positions disagree with sim/bots.py',
     );
 }
+
+/** Every location settled for one side, except those named. */
+function monolocSettled(Scenario $scenario, string $winner, array $but = []): array
+{
+    $towns = monolocBoard($scenario);
+    foreach ($towns as $townId => $town) {
+        if (!in_array($townId, $but, true)) {
+            $towns[$townId]['resolved'] = true;
+            $towns[$townId]['winner'] = $winner;
+        }
+    }
+    return $towns;
+}
+
+/** A private step of the bot, called on its own. */
+function monolocCall(string $method, mixed ...$arguments): mixed
+{
+    return (new ReflectionMethod(Bots::class, $method))->invoke(null, ...$arguments);
+}
+
+function test_nothing_is_raised_in_an_empty_factory_beside_an_army_that_is_starving(): void
+{
+    $scenario = Scenario::load('baseline');
+    $towns = monolocSettled($scenario, 'empire');
+    $towns['harrow']['troops'] = 1;
+    $towns['kirn']['troops'] = 5;
+    assertSame([], monolocCall('globProduction', $scenario, $towns, $towns));
+
+    // standing alone, the same factory still builds
+    $alone = monolocSettled($scenario, 'empire');
+    $alone['larrow']['troops'] = 1;
+    assertSame(['everlan' => 1, 'kirn' => 1], monolocCall('globProduction', $scenario, $alone, $alone));
+}
+
+function test_monoloc_walks_to_the_last_open_location_even_when_it_is_empty(): void
+{
+    $scenario = Scenario::load('baseline');
+    $towns = monolocSettled($scenario, 'empire', ['ashford']);
+    $towns['harrow']['troops'] = 6;
+    foreach ([[true, 1], [false, 6]] as [$claims, $left]) {
+        $board = $towns;
+        $commit = function (string $from, string $to, int $count) use (&$board): bool {
+            $board[$from]['troops'] -= $count;
+            $board[$to]['troops'] += $count;
+            return true;
+        };
+        $available = function (string $town) use (&$board): int {
+            return (int) $board[$town]['troops'];
+        };
+        (new ReflectionMethod(Bots::class, 'monolithMarchTheArmy'))
+            ->invokeArgs(null, [$scenario, &$board, 'harrow', $available, $commit, $claims]);
+        assertSame($left, $board['harrow']['troops']);
+    }
+}

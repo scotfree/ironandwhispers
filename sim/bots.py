@@ -685,21 +685,22 @@ class GlobEmpire:
         ceiling if you are sure you will reach the supply this turn".
         """
         produce: dict[str, int] = {}
-        spare: dict[frozenset[str], int] = {}
+        after = board.clone()
         for site in production_sites(standing):
-            component = component_of(board, site) or {site}
-            network = frozenset(component)
-            if network not in spare:
-                # A site the garrison has marched out of is its own little
-                # network once the new troops appear in it: nothing links to it,
-                # so it is fed by its own supply and nothing else.
-                spare[network] = max(
-                    0, ceiling(board, component) - troops_in(board, component)
-                )
-            want = min(production_capacity(standing, site), spare[network])
+            # Where the garrison has marched out, the new troop joins whatever
+            # network stands next door, so it is that network's room that
+            # counts. Taking the site as a network of its own had the bots
+            # raise a troop a turn beside a starving army (2026-12-25).
+            town = after.towns[site]
+            garrison = town.troops
+            town.troops = max(garrison, 1)
+            component = component_of(after, site)
+            town.troops = garrison
+            room = max(0, ceiling(after, component) - troops_in(after, component))
+            want = min(production_capacity(standing, site), room)
             if want > 0:
                 produce[site] = want
-                spare[network] -= want
+                town.troops += want
         return produce
 
     # -- phase 4: attrition --------------------------------------------------
@@ -1055,7 +1056,7 @@ class ImperialMonolithBot(GlobEmpire):
             # if the step is safe; otherwise stay, unless staying is what is
             # unsafe, in which case fall back like any other garrison.
             seeded = {t.id for t in board.unresolved if t.card_count > 0 and t.id != army}
-            step = self._step_toward(board, army, seeded)
+            step = self._step_toward(board, army, seeded or self._open_ground(board, army))
             if step is not None and arriving_safe(step) and moving > 0:
                 best = step
             elif not staying_safe:
@@ -1069,6 +1070,11 @@ class ImperialMonolithBot(GlobEmpire):
         if moving > 0 and commit(army, best, moving):
             return best
         return army
+
+    def _open_ground(self, board: GameState, army: str) -> set[str]:
+        """Where the army heads when no open town has a card in it. The
+        Monolith has no use for empty ground."""
+        return set()
 
     def _gather(self, board, army, available, commit) -> None:
         """Walk everything that is not a picket toward the army, a road a turn."""
@@ -1206,6 +1212,15 @@ class MonoLocEmpire(ImperialMonolithBot):
         self._gather(board, army, available, commit)
         self._picket(board, army, available, commit)
         return moves
+
+    def _open_ground(self, board: GameState, army: str) -> set[str]:
+        """Empty open towns out of a claim's reach still have to be walked to.
+
+        Without this the army stood still for the rest of the game whenever
+        the last open town was two roads away, and the rebels, who had only to
+        leave it alone, kept the game running as long as that suited them.
+        """
+        return {t.id for t in board.unresolved if t.troops == 0 and t.id != army}
 
     def _claim(self, board, available, commit) -> None:
         """One troop onto every open location it can certainly hold.
@@ -1492,6 +1507,8 @@ class MonoForceEmpire(MonoLocEmpire):
                                             board.scenario.town_supply[n], n))
         else:
             best = self._step_toward(board, army, set(targets) - {army})
+            if best is None or not arriving_safe(best):
+                best = self._step_toward(board, army, self._open_ground(board, army))
             if best is None or not arriving_safe(best):
                 best = None
                 if not self._safe_with(board, army, here.troops):

@@ -208,13 +208,32 @@ same precedent as the cards still being
 for what it does, and *resistance* is the word to avoid. See *Vocabulary* in `design.md`,
 which records why: neither side is meant to be sympathetic.
 
-**Branch state (2026-12-08): `grid-maps` is pushed and deployed to Studio, not merged.**
-It is based on current `main`, so it merges cleanly. `origin/advanced-rules-deck-arrangement`
-(deck arrangement and two Empire unit types, done from another surface) predates the rename
-— it still writes `ironandwhisper.css` — and claims **game option 105 ("Full rules")**,
-which is why Map is 106. It touches the same files (`Game.php`, `Rules.php`, `Scenario.php`,
-`engine.py`, `BoardView.ts`, `EmpireTurn`), so rebase it onto `main` after `grid-maps` merges.
-Studio holds one branch at a time: deploying either overwrites the other.
+**Branch state (2026-12-25): `grid-maps`, `gpt-rebels` and Counterforce are all merged to
+`main`.** `origin/advanced-rules-deck-arrangement` (deck arrangement and two Empire unit types,
+done from another surface) is the one branch left out. It predates the rename — it still writes
+`ironandwhisper.css` — and claims **game option 105 ("Full rules")**, which is why Map is 106. It
+touches the same files (`Game.php`, `Rules.php`, `Scenario.php`, `engine.py`, `BoardView.ts`,
+`EmpireTurn`), so rebase it onto `main`. Studio holds one branch at a time: deploying either
+overwrites the other.
+
+**Counterforce is an experiment in the simulator only** (2026-12-25): `counterforce` and
+`final_settling` in `sim/config.py`, both at the real rules by default. Nothing in the PHP, the
+client or `rules.html` knows them. With `counterforce` on, a resolved town can be fought over
+again: either side may commit to it, the holder adds the town's supply to its presence, only a
+switch of hands scores, and a town never becomes unresolved again. With `final_settling` off, the
+end of the game resolves nothing, so only a claim made in play scores. The second came out of the
+first: a rebel GPT learned to stop claiming, run the deck out and collect every town in the
+end-of-game sweep, where nobody can answer. `MonoForceEmpire` and `MistForceInsurgency` are
+MonoLoc and Mist2 for these rules, and play as them with the rule off. Over 500 games with both
+switches changed and location value on, MonoForce takes 19-21% from MistForce.
+
+**Two faults in the Empire bots, found because that GPT farmed them** (2026-12-25), fixed in both
+engines. GlobEmpire's build, which every later Empire bot inherits, treated a factory whose
+garrison had left as a network of its own, when the new troop joins whatever army stands next
+door: it raised a troop a turn beside a starving army. And MonoLoc's army marched only toward
+towns with cards in them, so an empty last open town two roads away was never claimed and the
+game ran to the end of the deck. Neither moves the win rates against the bots, which do not
+exploit them.
 
 **Maps are grids of location tiles, and adjacency is touching** (2026-12-05, branch
 `grid-maps`, Decision 12 in `design.md`). `maps/*.json` is `grid` — rows of location keys,
