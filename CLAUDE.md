@@ -255,7 +255,7 @@ exporting a `t3fit` model needs that rule ported to `Gpt::empireTurn` first.
 **`cf4` is the first Empire GPT to beat the best bots at Counterforce** (2026-12-26): 71% against
 MistForce and 72% against its own training partner, from a clone of the reinforcing MonoForce that
 managed 15% and 1%. It makes a threatened garrison certain in 40-57% of its chances where `cf3` did
-in 2-6%. The rebel GPT adapted as well, 60% against that MonoForce, by holding ground and
+in 2-6%. The rebel GPT adapted as well, 82% against that MonoForce (a quarter of games level on points), by holding ground and
 starvation rather than battle. So with both sides trained the Empire is ahead by about 1.5 points,
 the reverse of `cf3`. The models are in `gpt/checkpoints/`; BGA still runs `cf3`.
 
