@@ -530,6 +530,33 @@ final class Bots
     }
 
     /**
+     * MistForce's bluff: the biggest garrison one more card makes look beaten,
+     * and where Mist would put it when there is none. The Empire counts cards,
+     * not presence, so a decoy on a pile level with its garrison costs it a
+     * rescue or the town.
+     *
+     * @param array<string, array> $board
+     */
+    private static function mistForceBluffTarget(Scenario $scenario, array $board): string
+    {
+        $best = null;
+        $bestKey = null;
+        foreach ($board as $townId => $town) {
+            if ($town['resolved'] || (int) $town['troops'] <= 0
+                || self::globWorstCase($scenario, $town)
+                    !== Rules::troopPresence((int) $town['troops'], $scenario->unitPresence())) {
+                continue;
+            }
+            $key = [(int) $town['troops'], (string) $townId];
+            if ($bestKey === null || $key > $bestKey) {
+                $best = (string) $townId;
+                $bestKey = $key;
+            }
+        }
+        return $best ?? self::mistBluffTarget($scenario, $board);
+    }
+
+    /**
      * Where the next single card goes, re-read from the board each time.
      *
      * Empty towns beside troops first, tallest concentration first; then the
@@ -791,7 +818,10 @@ final class Bots
         }
 
         foreach (array_merge($real, $bluffs) as $cardId) {
-            $place(self::mistBluffTarget($scenario, $board), $cardId, $valueOf[$cardId]);
+            $target = $force
+                ? self::mistForceBluffTarget($scenario, $board)
+                : self::mistBluffTarget($scenario, $board);
+            $place($target, $cardId, $valueOf[$cardId]);
         }
 
         return $placements;

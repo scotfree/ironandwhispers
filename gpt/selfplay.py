@@ -146,7 +146,7 @@ def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_mod
     arch = ARCHS[empire_arch]
     _W['scenario'] = scenario
     _W['arch'] = arch
-    _W['rebel_vocab'] = rebel_vocabulary(scenario)
+    _W['rebel_vocab'] = rebel_vocabulary(scenario, rebel_model.get("encoding", "town"))
     _W['empire_vocab'] = arch.vocabulary(scenario, empire_model)
     _W['rebel_config'] = rebel_config(scenario, **rebel_model)
     _W['empire_config'] = arch.new_config(scenario, **empire_model)

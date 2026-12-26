@@ -13,7 +13,7 @@ from . import corpus, empire_t3_corpus
 from .empire_t3_encoding import vocabulary as empire_vocabulary
 from .empire_t3_policy import GptEmpireT3Policy
 from .encoding import vocabulary as rebel_vocabulary
-from .policy import GptPolicy
+from .policy import GptPolicy, new_config
 
 RULES = load_scenario("baseline", counterforce=True, location_value=True)
 
@@ -32,6 +32,30 @@ def test_a_resolved_town_still_shows_who_holds_it_and_what_stands_there():
                     seen.add(vocab.town_token(st, "everlan"))
         assert len(seen) == 72
         assert max(seen) < vocab.action_base
+
+
+def test_the_pair_tokens_tell_four_troops_from_five_and_a_tall_pile_from_a_strong_one():
+    st = new_game(RULES, random.Random(0))
+    vocab = rebel_vocabulary(RULES, "pair")
+    town = st.towns["everlan"]
+    seen = set()
+    for troops in range(8):
+        for decoys in range(4):
+            town.troops, town.pile = troops, [Card(i, "influence0", 0) for i in range(decoys)]
+            seen.add(tuple(vocab.town_tokens(st, "everlan")))
+    assert len(seen) == 32
+    for town in st.towns.values():
+        town.troops, town.pile = 50, [Card(i, "influence1", 1) for i in range(50)]
+    prompt = vocab.prompt(st, 3)
+    assert max(prompt[1:]) < vocab.action_base and len(prompt) + 3 <= vocab.block_size
+
+
+def test_a_two_layer_pair_policy_plays_whole_games_legally():
+    config = new_config(RULES, n_embd=16, n_layer=2, encoding="pair")
+    for seed in range(5):
+        rng = random.Random(seed)
+        assert play_game(RULES, GptEmpireT3Policy.build(RULES, rng=rng),
+                         GptPolicy.build(RULES, config=config, rng=rng), rng).game_over
 
 
 def test_the_empires_token_cannot_tell_an_agent_from_a_decoy():

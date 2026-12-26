@@ -39,6 +39,7 @@ one ruleset does not fit the other.
 
 from __future__ import annotations
 
+from sim.bots import GlobEmpire
 from sim.engine import GameState, Side, legal_resolutions
 
 PRESENCE_BINS = 4   # 0, 1, 2, 3+
@@ -93,9 +94,13 @@ class Vocabulary:
         troops = _bin(state.troop_presence_in(town_id), TROOP_BINS)
         return presence * TROOP_BINS + troops
 
+    def town_tokens(self, state: GameState, town_id: str) -> list[int]:
+        return [self.town_token(state, town_id)]
+
     def prompt(self, state: GameState, hand_size: int) -> list[int]:
         tokens = [self.bos]
-        tokens += [self.town_token(state, tid) for tid in self.town_ids]
+        for town_id in self.town_ids:
+            tokens += self.town_tokens(state, town_id)
         for i in range(hand_size):
             card = state.hand[i] if i < len(state.hand) else None
             tokens.append(self.pad if card is None
@@ -130,5 +135,52 @@ class Vocabulary:
         return [self.action_id(t.id) for t in still_open]
 
 
-def vocabulary(scenario) -> Vocabulary:
-    return Vocabulary([t.id for t in scenario.map.towns], scenario.counterforce)
+class PairVocabulary(Vocabulary):
+    """Two tokens per town, for Counterforce: what the rebels know, then what the Empire sees.
+
+    The first is (holder, card presence), the second (troops, how strong the
+    pile could be at most). Counts are exact to 6, with one bin for 7 and up.
+    The packed token stopped at "3 or more" troops, and said nothing of the
+    pile's height, so the policy could not know that one more decoy would make
+    a garrison look beaten — worth 29 points of win rate to MistForce
+    (2026-12-26). Two small tokens rather than one packed one: every
+    combination in one token would be 1,536 of them, most never seen.
+
+        pos  0      BOS
+        pos  1..24  two tokens per town, in map order
+        pos 25..27  the hand
+        pos 28..30  the resolution, then the placements of cards 0 and 1, fed back in
+    """
+
+    COUNT_BINS = 8      # 0..6, 7+
+
+    def __init__(self, town_ids: list[str]):
+        self.town_ids = list(town_ids)
+        self.counterforce = True
+        n = len(self.town_ids)
+        self.seen_base = len(HOLDERS) * self.COUNT_BINS
+        self.hand_base = self.seen_base + self.COUNT_BINS ** 2
+        self.pad = self.hand_base + HAND_BINS
+        self.action_base = self.pad + 1
+        self.skip = self.action_base + n
+        self.bos = self.skip + 1
+        self.size = self.bos + 1
+        self.block_size = 1 + 2 * n + 3 + 4
+
+    def town_tokens(self, state: GameState, town_id: str) -> list[int]:
+        town, bins = state.towns[town_id], self.COUNT_BINS
+        looks = GlobEmpire.worst_case(state, town)
+        return [
+            HOLDERS.index(town.winner) * bins + _bin(state.card_presence_in(town_id), bins),
+            self.seen_base + _bin(state.troop_presence_in(town_id), bins) * bins + _bin(looks, bins),
+        ]
+
+
+def vocabulary(scenario, encoding: str = "town") -> Vocabulary:
+    """`encoding` is part of a model's architecture, saved with it: "town" or "pair"."""
+    towns = [t.id for t in scenario.map.towns]
+    if encoding == "pair":
+        if not scenario.counterforce:
+            raise ValueError("the pair encoding is for Counterforce")
+        return PairVocabulary(towns)
+    return Vocabulary(towns, scenario.counterforce)

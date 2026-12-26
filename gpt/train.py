@@ -51,7 +51,7 @@ def worker_init(scenario_id: str, overrides: dict, model: dict,
 
     scenario = load_scenario(scenario_id, **overrides)
     _W['scenario'] = scenario
-    _W['vocab'] = vocabulary(scenario)
+    _W['vocab'] = vocabulary(scenario, model.get("encoding", "town"))
     _W['config'] = new_config(scenario, **model)
     _W['opponents'] = [(name, EMPIRE_BOTS[name], weight) for name, weight in opponents]
 

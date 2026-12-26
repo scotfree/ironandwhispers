@@ -13,6 +13,7 @@ Run with:  sim/.venv/bin/python -m pytest sim -q
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 
 from .bots import (
     Glob2Empire,
@@ -923,6 +924,18 @@ def test_mistforce_pays_the_defence_bonus_to_take_a_town_back():
     plan = MistForceInsurgency().choose(st)
     assert len(placed_in(plan, "b")) == 3, "one troop, a bonus of 1, and one to be ahead"
     assert not placed_in(Mist2Insurgency().choose(st), "b")
+
+
+def test_mistforce_spends_a_decoy_where_it_makes_a_garrison_look_beaten():
+    """The Empire counts cards: a pile level with its garrison plus one decoy is a threat."""
+    st = rebel_board(hand=(0,), counterforce=True)
+    st.towns["c"].troops = 2
+    seed(st, "c", 2, presence=0)
+    st.towns["a"].troops = 1
+    seed(st, "a", 1, presence=0)
+    assert placed_in(MistForceInsurgency().choose(st), "c"), "both are level; c is the bigger garrison"
+    st.scenario = replace(st.scenario, counterforce=False)
+    assert MistForceInsurgency().choose(st).placements == Mist2Insurgency().choose(st).placements
 
 
 def test_mistforce_does_not_close_the_last_open_town_when_that_loses():

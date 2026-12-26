@@ -2011,6 +2011,22 @@ class MistForceInsurgency(Mist2Insurgency):
                 best, best_key = town.id, key
         return best
 
+    def _bluff_target(self, board: GameState) -> str:
+        """The biggest garrison one more card makes look beaten, if there is one.
+
+        The Empire counts cards, not presence, so a decoy on a pile level with
+        its garrison costs the Empire a rescue or the town. Added 2026-12-26,
+        found while testing whether to threaten two garrisons at once: that
+        was worth nothing, and this took the bot from 46% to 75% against
+        MonoForce and from 32% to 45% against the `cf4` Empire GPT.
+        """
+        if board.scenario.counterforce:
+            level = [t for t in board.unresolved
+                     if t.troops > 0 and GlobEmpire.worst_case(board, t) == board.troop_presence_in(t.id)]
+            if level:
+                return max(level, key=lambda t: (t.troops, t.id)).id
+        return super()._bluff_target(board)
+
 
 def _overage(state: GameState) -> int:
     """Troops across the whole board that their networks cannot feed."""

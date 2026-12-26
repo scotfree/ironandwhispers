@@ -43,7 +43,7 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
         raise SystemExit(f"{checkpoint_path} was not trained under the rules {side} plays")
     if side.startswith("rebel"):
         config = rebel_config(scenario, **model)
-        vocab = rebel_vocabulary(scenario)
+        vocab = rebel_vocabulary(scenario, config["encoding"])
     elif side == "empire-counterforce":
         config = t3_config(scenario, **model)      # the whole turn its own: GPT Empire-T3
         vocab = t3_vocabulary(scenario)
@@ -64,6 +64,7 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
         "model": {
             "n_embd": config["n_embd"], "n_head": config["n_head"], "n_layer": config["n_layer"],
             "vocab_size": config["vocab_size"], "block_size": config["block_size"],
+            **({"encoding": config["encoding"]} if side.startswith("rebel") else {}),
         },
         "vocab": {
             "town_ids": vocab.town_ids, "bos": vocab.bos,

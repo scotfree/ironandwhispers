@@ -53,13 +53,14 @@ def turn_document(vocab, state, hand_size, turn) -> dict:
 
 
 def collect(scenario, games: int = 500, seed: int = 0, teacher: str = "mist2",
-            opponents: tuple[str, ...] = ("monoloc", "monolith")) -> list[dict]:
+            opponents: tuple[str, ...] = ("monoloc", "monolith"),
+            encoding: str = "town") -> list[dict]:
     """Play the teacher against each Empire bot in turn and record its turns.
 
     More than one opponent on purpose: a policy cloned from games against one of
     them has only ever seen the positions that one produces.
     """
-    vocab = vocabulary(scenario)
+    vocab = vocabulary(scenario, encoding)
     documents = []
 
     for index in range(games):
