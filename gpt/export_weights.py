@@ -2,6 +2,8 @@
 
     sim/.venv/bin/python -m gpt.export_weights rebel  gpt/runs/sp30c/rebel_best.json
     sim/.venv/bin/python -m gpt.export_weights empire gpt/runs/sp30c/empire_best.json
+    sim/.venv/bin/python -m gpt.export_weights rebel-counterforce  gpt/checkpoints/cf3-rebel.json
+    sim/.venv/bin/python -m gpt.export_weights empire-counterforce gpt/checkpoints/cf3-empire.json
     npm run build    # compiles gpt/weights/*.json into modules/php/GptWeights.php
 
 Checkpoints live in the gitignored `gpt/runs/`; what ships is copied into
@@ -24,6 +26,8 @@ from sim.config import load_scenario
 from . import karpathy_numpy as KN
 from .empire_policy import new_config as empire_config
 from .empire_policy import vocabulary as empire_vocabulary
+from .empire_t3_encoding import vocabulary as t3_vocabulary
+from .empire_t3_policy import new_config as t3_config
 from .encoding import vocabulary as rebel_vocabulary
 from .policy import load_checkpoint
 from .policy import new_config as rebel_config
@@ -35,9 +39,14 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
     checkpoint = load_checkpoint(checkpoint_path)
     model = dict(checkpoint["model"])
     scenario = load_scenario(checkpoint.get("scenario", "baseline"), **checkpoint.get("overrides", {}))
-    if side == "rebel":
+    if scenario.counterforce is not side.endswith("-counterforce"):
+        raise SystemExit(f"{checkpoint_path} was not trained under the rules {side} plays")
+    if side.startswith("rebel"):
         config = rebel_config(scenario, **model)
         vocab = rebel_vocabulary(scenario)
+    elif side == "empire-counterforce":
+        config = t3_config(scenario, **model)      # the whole turn its own: GPT Empire-T3
+        vocab = t3_vocabulary(scenario)
     else:
         model.setdefault("claims", False)
         if not model["claims"]:
@@ -57,12 +66,14 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
             "vocab_size": config["vocab_size"], "block_size": config["block_size"],
         },
         "vocab": {
-            "town_ids": vocab.town_ids, "bos": vocab.bos, "skip": vocab.skip,
+            "town_ids": vocab.town_ids, "bos": vocab.bos,
+            # T3 calls the same token "none": decline, or an unused march
+            "skip": vocab.none if side == "empire-counterforce" else vocab.skip,
             "action_base": vocab.action_base, "size": vocab.size,
         },
         "state_dict": {name: p.data.tolist() for name, p in config["state_dict"].items()},
     }
-    out = out or WEIGHTS / f"{side}.json"
+    out = out or WEIGHTS / f"{side.replace('-', '_')}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(record, separators=(",", ":")) + "\n")
     return out
@@ -71,7 +82,7 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("side", choices=["rebel", "empire"])
+    parser.add_argument("side", choices=["rebel", "empire", "rebel-counterforce", "empire-counterforce"])
     parser.add_argument("checkpoint")
     args = parser.parse_args()
     print(export(args.side, args.checkpoint))

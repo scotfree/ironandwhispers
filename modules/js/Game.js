@@ -97,10 +97,13 @@ const MINIMAL_TOWNS = true;
 /** The drag data type a troop travels in, distinct from a card's text/plain. */
 const TROOP_DRAG_TYPE = 'application/x-iaw-troop';
 class BoardView {
-    constructor(container, scenario, towns, viewerSide) {
+    constructor(container, scenario, towns, viewerSide, 
+    /** Game option 107: a won town can be retaken, and its supply defends it. */
+    counterforce = false) {
         this.container = container;
         this.scenario = scenario;
         this.viewerSide = viewerSide;
+        this.counterforce = counterforce;
         /** The outlines, once img/town.svg, city.svg and pawn.svg have loaded. */
         this.frames = null;
         this.clickHandler = () => { };
@@ -635,11 +638,20 @@ class BoardView {
         // printed on a tile: a property of the place, shown whether or not
         // anybody holds it. Nothing once the rebels have won it.
         const supply = element.querySelector('.iaw-town-supply');
-        supply.textContent = String(this.supplyOf(townId));
-        supply.classList.toggle('denied', denied);
-        supply.title = denied
-            ? _('Taken by the Rebels: supplies the Empire nothing')
-            : _('Supply this location gives the Empire');
+        //
+        // Under Counterforce the same number defends whoever holds the town, so
+        // it stays on the board after the rebels win it, in their colour.
+        const digsIn = this.counterforce && town.resolved;
+        supply.textContent = String(digsIn ? definition.supply : this.supplyOf(townId));
+        supply.classList.toggle('denied', denied && !digsIn);
+        supply.classList.toggle('rebel-defence', denied && digsIn);
+        supply.title = digsIn
+            ? (denied
+                ? _('Defence: added to the Rebels\' presence if this location is fought over. Supplies the Empire nothing')
+                : _('Supply this location gives the Empire, and defence: added to its presence if this location is fought over'))
+            : denied
+                ? _('Taken by the Rebels: supplies the Empire nothing')
+                : _('Supply this location gives the Empire');
         const result = element.querySelector('.iaw-town-result');
         result.innerHTML = this.resultHtml(townId, town);
         const rebel = element.querySelector('.iaw-town-rebel');
@@ -1129,7 +1141,23 @@ class BoardView {
 function endOfferLabel(offered) {
     return offered ? _('Withdraw offer to end') : _('Offer to end the game');
 }
-function endOfferHtml(offered, opponentOffered) {
+/** @param settles whether ending resolves what is still open; not so under Counterforce */
+function endOfferHtml(offered, opponentOffered, settles = true) {
+    if (!settles) {
+        const nothing = _('Locations still open score nobody.');
+        if (offered && opponentOffered) {
+            return `<div class="iaw-warning"><b>${_('Confirming ends the game.')}</b>
+                ${_('Your opponent has already offered, so the game stops as the board stands.')} ${nothing}</div>`;
+        }
+        if (offered) {
+            return `<div class="iaw-hint"><b>${_('Offering to end.')}</b>
+                ${_('The game stops when your opponent offers too.')} ${nothing}</div>`;
+        }
+        return opponentOffered
+            ? `<div class="iaw-hint"><b>${_('Your opponent has offered to end the game.')}</b>
+                ${_('Offer as well and it stops here.')} ${nothing}</div>`
+            : '';
+    }
     if (offered && opponentOffered) {
         return `<div class="iaw-warning"><b>${_('Confirming ends the game.')}</b>
                 ${_('Your opponent has already offered, so every remaining town resolves at once — at the presence standing in it today.')}</div>`;
@@ -1440,7 +1468,8 @@ class EmpireTurn {
     willLook() {
         return Object.keys(this.game.board.allTowns()).filter(townId => {
             const town = this.game.board.getTown(townId);
-            if (town.resolved || town.pileSize === 0) {
+            // A resolved town has a pile only under Counterforce, and is read there too.
+            if (town.pileSize === 0) {
                 return false;
             }
             // Whoever may still march is exactly whoever held still: the
@@ -1534,7 +1563,7 @@ class EmpireTurn {
             lines.push(`<div class="iaw-hint">${_('Supply here')}: ${network.troops} / ${network.ceiling}</div>`);
         }
         lines.push(this.supplyWarningHtml());
-        lines.push(endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd));
+        lines.push(endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd, this.bga.gameui.gamedatas.finalSettling ?? true));
         this.moves.forEach((move, index) => {
             // The newest march flashes until the next action, so the thing you
             // just did is distinguishable from the pile of things you staged.
@@ -1809,7 +1838,7 @@ class InsurgencyTurn {
             this.game.setStagingText(`<div><b>${_('Cards held for later')}: ${remaining}</b></div>`
                 + this.placementsHtml()
                 + `<div class="iaw-hint">${_('Drag a card onto a town, or click a card then a town. Anything you do not place stays in your hand; placing nothing is allowed.')}</div>`
-                + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd));
+                + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd, this.bga.gameui.gamedatas.finalSettling ?? true));
             this.buttons(0);
             return;
         }
@@ -1820,7 +1849,7 @@ class InsurgencyTurn {
             + (remaining > 0
                 ? `<div class="iaw-hint">${_('Drag a card onto a town, or click a card then a town. Every card must go somewhere.')}</div>`
                 : `<div class="iaw-hint">${_('Confirm when you are happy with it.')}</div>`)
-            + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd));
+            + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd, this.bga.gameui.gamedatas.finalSettling ?? true));
         this.buttons(remaining);
     }
     /**
@@ -1963,6 +1992,21 @@ class Resolve {
             return `<div><b>${_('Nothing to resolve')}</b></div>
                     <div class="iaw-hint">${_('A location can only be resolved when your agents there are worth more than 0 presence. Decoys alone cannot claim it.')}</div>`;
         }
+        // Counterforce: this town was won already, so its holder digs in, and
+        // the number that decides it is not on the board as presence.
+        const town = this.target ? this.game.board.getTown(this.target) : null;
+        if (town?.resolved && this.target) {
+            const holder = town.winner === 'empire' ? _('the Empire') : _('the Rebels');
+            const mine = town.winner === this.args.side;
+            return `<div><b>${_('Fighting over')} ${this.townLabel(this.target)}</b></div>
+                <div class="iaw-hint">${_('Held by ${holder}, who add its supply of ${n} to their presence.')
+                .replace('${holder}', holder)
+                .replace('${n}', String(this.bga.gameui.gamedatas.scenario.towns[this.target].supply))}
+                    ${mine
+                ? _('Win and the attackers are removed, but you score nothing: it is already yours.')
+                : _('Win and it changes hands, and you score as usual.')}</div>
+                <div class="iaw-hint">${_('It happens at once, and cannot be taken back.')}</div>`;
+        }
         if (!this.target) {
             return `<div><b>${_('Resolve a town, or none')}</b></div>
                     <div class="iaw-hint">${explanation}</div>
@@ -2004,6 +2048,8 @@ class Resolve {
  * the text is needed rather than when this module is imported, which is before
  * BGA has installed the translator.
  */
+/** From `src/text/primer-counterforce.md`. Edit that file, not this one. */
+const primerCounterforce = () => _('<p><b>Locations can be taken back at this table.</b> A won ${town} location can be fought over again: move ${troop} troops or place ${agent} agents there and <b>resolve</b> it. Whoever holds it adds its supply number to their ${presence} presence. You score only when it changes hands; beating off an attack scores nothing.</p><p><b>What is still open at the end scores nobody.</b> The game ends as soon as every location has been resolved, or when the deck runs out.</p>');
 /** From `src/text/primer-empire.md`. Edit that file, not this one. */
 const primerEmpire = () => _('<p>You build ${troop} troops in ${city} cities, march them between neighbouring locations, and keep them supplied by networks of occupied ${town} locations. When you think a ${troop} garrison outweighs the rebels\' ${presence} presence in a ${town} location, <b>resolve</b> it and find out: you score the ${presence} presence you capture, if you win.</p><p><b>You win ties.</b> A ${troop} garrison only has to match the ${presence} presence against it.</p>');
 /** From `src/text/primer-hold.md`. Edit that file, not this one. */
@@ -2051,11 +2097,14 @@ class Help {
     /** Game option 103: whether winning a location scores its value. */
     locationValue = false, 
     /** Game option 104: whether the rebels may keep cards in hand. */
-    rebelsHold = false) {
+    rebelsHold = false, 
+    /** Game option 107: whether a won location can be fought over again. */
+    counterforce = false) {
         this.scenario = scenario;
         this.board = board;
         this.locationValue = locationValue;
         this.rebelsHold = rebelsHold;
+        this.counterforce = counterforce;
         this.dialog = null;
     }
     /**
@@ -2187,20 +2236,31 @@ class Help {
         document.getElementById('iaw-resolution')?.remove();
         const rebels = result.winner === 'insurgency';
         const label = this.scenario.towns[result.townId]?.label ?? result.townId;
-        const won = rebels
-            ? _('The Rebels won ${town}').replace('${town}', label)
-            : _('The Empire won ${town}').replace('${town}', label);
+        const held = result.holder === result.winner;
+        const verdict = held
+            ? (rebels ? _('The Rebels held ${town}') : _('The Empire held ${town}'))
+            : result.holder !== null
+                ? (rebels ? _('The Rebels took ${town} back') : _('The Empire took ${town} back'))
+                : (rebels ? _('The Rebels won ${town}') : _('The Empire won ${town}'));
+        const won = verdict.replace('${town}', label);
+        // Counterforce: what the ground added, beside whoever it was added to.
+        // Without it the card shows a side winning with the smaller number.
+        const dugIn = (side) => result.holder === side && result.defence > 0
+            ? `<span class="iaw-resolution-defence" title="${_('Defence: this location\'s supply, added to whoever holds it')}">+${result.defence}</span>`
+            : '';
         // With location value (option 103) a walkover is worth something, so the
         // line about there being no prize only applies to capture-only scoring.
-        const scored = this.withIcons(result.locationPoints > 0
-            ? (result.points > 0
-                ? _('and scored ${points} ${presence} presence and ${value} for the ${town} location')
-                : _('and scored ${value} for the ${town} location'))
-                .replace('${points}', String(result.points))
-                .replace('${value}', String(result.locationPoints))
-            : result.points > 0
-                ? _('and scored ${points} ${presence} presence').replace('${points}', String(result.points))
-                : _('and scored nothing: there is no prize for a ${town} location nobody contested'));
+        const scored = this.withIcons(held
+            ? _('and beat off the attack. Nobody scores: the ${town} location did not change hands')
+            : result.locationPoints > 0
+                ? (result.points > 0
+                    ? _('and scored ${points} ${presence} presence and ${value} for the ${town} location')
+                    : _('and scored ${value} for the ${town} location'))
+                    .replace('${points}', String(result.points))
+                    .replace('${value}', String(result.locationPoints))
+                : result.points > 0
+                    ? _('and scored ${points} ${presence} presence').replace('${points}', String(result.points))
+                    : _('and scored nothing: there is no prize for a ${town} location nobody contested'));
         const overlay = document.createElement('div');
         overlay.id = 'iaw-resolution';
         overlay.innerHTML = `
@@ -2209,12 +2269,12 @@ class Help {
                 <div class="iaw-resolution-score">
                     <span class="iaw-resolution-side">
                         <span class="iaw-resolution-who">${_('Rebels')}</span>
-                        ${presenceHtml(result.cardPresence, 'large')}
+                        ${presenceHtml(result.cardPresence, 'large')}${dugIn('insurgency')}
                     </span>
                     <span class="iaw-resolution-dash">&ndash;</span>
                     <span class="iaw-resolution-side">
                         <span class="iaw-resolution-who">${_('Empire')}</span>
-                        ${presenceHtml(result.troopPresence, 'large')}
+                        ${presenceHtml(result.troopPresence, 'large')}${dugIn('empire')}
                     </span>
                 </div>
                 <div class="iaw-resolution-verdict">${won}</div>
@@ -2285,7 +2345,9 @@ class Help {
             [`<span class="iaw-supply">2/4</span>`,
                 _('${troop} Troops standing in this network, and the most it can supply.')],
             [`<span class="iaw-contribution">(2)</span>`,
-                _('What this ${town} location adds to that. A ${town} location the Rebels have won adds nothing, for ever.')],
+                this.counterforce
+                    ? _('What this ${town} location adds to that. A ${town} location the Rebels hold adds nothing until the Empire takes it back.')
+                    : _('What this ${town} location adds to that. A ${town} location the Rebels have won adds nothing, for ever.')],
             [`<span class="iaw-troops-doomed">&minus;1</span>`,
                 _('${troop} Troops chosen to starve this turn. An army that cannot feed itself pulses red a turn ahead, and the army list says how many it will lose; if it is still short at the end of the Empire\'s next turn, the Empire chooses which ${troop} troops go.')],
             [`<span class="iaw-troop-delta">+1</span>
@@ -2391,6 +2453,7 @@ class Help {
             ? primerRebels().replace('${hand}', String(this.scenario.handSize))
             : primerEmpire())
             + (this.locationValue ? primerLocations() : '')
+            + (this.counterforce ? primerCounterforce() : '')
             + (this.rebelsHold ? primerHold().replace('${hand}', String(this.scenario.handSize)) : ''));
         return `
             <div class="iaw-primer ${side ?? 'spectator'}">
@@ -2540,7 +2603,7 @@ class Game {
             </div>
             </div>
         `);
-        this.board = new BoardView(document.getElementById('iaw-board-area'), gamedatas.scenario, gamedatas.towns, this.side);
+        this.board = new BoardView(document.getElementById('iaw-board-area'), gamedatas.scenario, gamedatas.towns, this.side, gamedatas.counterforce ?? false);
         // The card counts are derived from the board, like the armies, so they
         // are redrawn whenever it changes: a look or a resolution turns cards
         // face up, and nothing else would tell the state box.
@@ -2579,7 +2642,7 @@ class Game {
                 <div class="iaw-player-side">${sideLabel(this.bot.side)}</div>
             `);
         }
-        this.help = new Help(gamedatas.scenario, this.board, gamedatas.locationValue ?? false, gamedatas.rebelsHold ?? false);
+        this.help = new Help(gamedatas.scenario, this.board, gamedatas.locationValue ?? false, gamedatas.rebelsHold ?? false, gamedatas.counterforce ?? false);
         this.help.install();
         this.renderPrimer();
         // The same reminder, blown up and shown once at the start of the game:
@@ -3216,6 +3279,8 @@ class Game {
             troopPresence: args.troopPresence,
             points: args.points,
             locationPoints: args.locationPoints,
+            holder: args.holder ?? null,
+            defence: args.defence ?? 0,
         }, () => this.board.setResolving(null));
     }
     /**

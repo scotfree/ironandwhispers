@@ -105,6 +105,10 @@ interface IronAndWhispersGamedatas extends Gamedatas<IronAndWhispersPlayer> {
     locationValue: boolean;
     /** Whether the rebels may keep cards in hand (game option 104). */
     rebelsHold: boolean;
+    /** Whether a resolved town can be fought over again (game option 107). */
+    counterforce: boolean;
+    /** Whether the end of the game resolves whatever is still open. */
+    finalSettling: boolean;
     towns: Record<string, TownView>;
     /** The Insurgency's hand. Null for the Empire — it is not entitled to it. */
     hand: CardView[] | null;
@@ -122,6 +126,7 @@ interface ResolveArgs {
 }
 
 interface InsurgencyTurnArgs {
+    /** Where cards may go: the open towns, or every town under Counterforce. */
     openTowns: string[];
     /** Whether this side's standing offer to end the game is up. */
     offeredEnd: boolean;

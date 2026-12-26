@@ -3,8 +3,8 @@
 `gpt/runs/` is gitignored, so the final models of the runs worth keeping are copied here as
 `<run>-<side>.json`: weights, optimizer state, the scenario overrides they were trained under and
 their last evaluation. Any of them can be passed to `gpt.selfplay` as `--rebel` or `--empire`
-(with `--empire-arch t3`; every Empire here is a T3). None of these is what BGA runs: that is
-`gpt/weights/`.
+(with `--empire-arch t3`; every Empire here is a T3). What BGA runs is `gpt/weights/`; its
+`*_counterforce.json` are `cf3` from here, exported with `gpt.export_weights`.
 
 | run | rules | what it was |
 |---|---|---|

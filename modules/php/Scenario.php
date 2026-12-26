@@ -47,6 +47,10 @@ final class Scenario
         public readonly bool $empireWinsTies,
         public readonly bool $locationValue,
         public readonly bool $rebelsHoldCards,
+        /** Whether a resolved town can be fought over again (game option 107). */
+        public readonly bool $counterforce,
+        /** Whether the end of the game resolves whatever nobody declared. */
+        public readonly bool $finalSettling,
     ) {
     }
 
@@ -56,9 +60,16 @@ final class Scenario
     // game — the Empire wins 99.7%. Nothing in the shipped game should be able
     // to reach that configuration.
 
-    public static function load(string $scenarioId): self
+    /**
+     * `$overrides` replaces keys of the scenario file, as `load_scenario`'s
+     * keyword arguments do in the simulator. It is how a table's options reach
+     * the rules and the bots alike: see Game::scenario().
+     *
+     * @param array<string, mixed> $overrides
+     */
+    public static function load(string $scenarioId, array $overrides = []): self
     {
-        $scenario = self::material("scenarios/{$scenarioId}.json");
+        $scenario = array_merge(self::material("scenarios/{$scenarioId}.json"), $overrides);
         $map = self::material("maps/{$scenario['map']}.json");
         $units = self::material('data/units.json');
         $cards = self::material('data/cards.json');
@@ -146,6 +157,8 @@ final class Scenario
             empireWinsTies: (bool) $scenario['empire_wins_ties'],
             locationValue: (bool) ($scenario['location_value'] ?? false),
             rebelsHoldCards: (bool) ($scenario['rebels_hold_cards'] ?? false),
+            counterforce: (bool) ($scenario['counterforce'] ?? false),
+            finalSettling: (bool) ($scenario['final_settling'] ?? true),
         );
     }
 

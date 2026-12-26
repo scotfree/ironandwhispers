@@ -58,7 +58,12 @@ function gptFixture(string $name): array
 
 function test_gpt_weights_are_built_from_gpt_weights_json(): void
 {
-    foreach (['rebel' => GptWeights::REBEL, 'empire' => GptWeights::EMPIRE] as $side => $built) {
+    $shipped = [
+        'rebel' => GptWeights::REBEL, 'empire' => GptWeights::EMPIRE,
+        'rebel_counterforce' => GptWeights::REBEL_COUNTERFORCE,
+        'empire_counterforce' => GptWeights::EMPIRE_COUNTERFORCE,
+    ];
+    foreach ($shipped as $side => $built) {
         $record = json_decode(
             (string) file_get_contents(__DIR__ . "/../gpt/weights/{$side}.json"), true, flags: JSON_THROW_ON_ERROR,
         );
@@ -81,7 +86,8 @@ function test_gpt_weights_know_the_twelve_towns_map(): void
     $scenario = Scenario::load('baseline');
     $towns = array_keys($scenario->towns);
     sort($towns);
-    foreach ([GptWeights::REBEL, GptWeights::EMPIRE] as $weights) {
+    foreach ([GptWeights::REBEL, GptWeights::EMPIRE,
+              GptWeights::REBEL_COUNTERFORCE, GptWeights::EMPIRE_COUNTERFORCE] as $weights) {
         $trained = $weights['vocab']['town_ids'];
         sort($trained);
         assertSame($towns, $trained);

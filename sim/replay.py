@@ -24,7 +24,8 @@ and every one of those notifications carries the card's type. A card is
 identified by its id throughout, so its value can be filled in from wherever it
 was eventually revealed. A placed card that never turned over would stop the
 replay; in practice every placed card ends in a resolution, since a town with a
-card in it is never left out of the sweep.
+card in it is never left out of the sweep. Under Counterforce there is no sweep,
+and the game turns over whatever is still face down as it ends.
 
 **Hands.** The rebels place their whole hand every turn (Decision 6), so the
 hand a turn was played from *is* the set of cards placed on it. The bot is
@@ -53,6 +54,7 @@ from .engine import (
     _end_game,
     apply_empire_turn,
     apply_insurgency_turn,
+    empire_components,
     new_game,
     resolve_town,
 )
@@ -216,10 +218,12 @@ class _Replayer:
                 self.produce = _counts(args.get('produced'))
                 self.moves = [(m['from'], m['to'], int(m['count'])) for m in args.get('moves', [])]
                 self.troops_after = _counts(args['troops'])
+                self.disband = _counts(args.get('disband'))
                 self.started = True
 
             elif kind == 'troopsStarved':
-                self.disband = _counts(args['losses'])
+                if not self.disband:    # a log from before empireMoved carried it
+                    self.disband = _counts(args['losses'])
                 self.troops_after = _counts(args['troops'])
 
             elif kind == 'starvationWarning':
@@ -326,10 +330,19 @@ class _Replayer:
                 raise ReplayMismatch(
                     f'R{round_number}: troops after the Empire turn (sim, log): {diff}')
         if self.starving_after is not None:
-            simulated = {tid: t.starving for tid, t in self.state.towns.items() if t.starving}
-            if simulated != self.starving_after:
-                raise ReplayMismatch(
-                    f'R{round_number}: starvation marks: sim {simulated}, log {self.starving_after}')
+            # By army, not by town: a bot says where it would rather lose troops,
+            # logs before 2026-12-26 do not record it, and only the total means
+            # anything. The
+            # log's own marks are then kept, since they decide who is warned.
+            for army in empire_components(self.state):
+                simulated = sum(self.state.towns[tid].starving for tid in army)
+                logged = sum(self.starving_after.get(tid, 0) for tid in army)
+                if simulated != logged:
+                    raise ReplayMismatch(
+                        f'R{round_number}: {sorted(army)} is marked to starve {simulated} '
+                        f'in the simulator, {logged} in the log')
+            for town in self.state.towns.values():
+                town.starving = self.starving_after.get(town.id, 0)
 
     def _end_code(self) -> str:
         """The statistics' name for how the game ended, from the log's reason."""
@@ -362,11 +375,21 @@ def scores_locations(notes: list[dict]) -> bool:
                for n in notes if n['type'] == 'townResolved')
 
 
+def plays_counterforce(notes: list[dict]) -> bool:
+    """Whether the table played Counterforce (game option 107): `gameEnding` says."""
+    return any((n.get('args') or {}).get('counterforce') in (True, 1, '1')
+               for n in notes if n['type'] == 'gameEnding')
+
+
 def replay(log: dict, scenario: Scenario | None = None) -> Replay:
     # claim_needs_presence off: the logs predate it, and the old rule is a
     # superset of the new, so a newer log replays the same under it.
+    notes = notifications(log)
+    counterforce = plays_counterforce(notes)
     scenario = scenario or load_scenario(
-        'baseline', location_value=scores_locations(notifications(log)),
+        'baseline', location_value=scores_locations(notes),
+        # the option turns both on together; see Game::OPT_COUNTERFORCE
+        counterforce=counterforce, final_settling=not counterforce,
         claim_needs_presence=False)
     replayer = _Replayer(log, scenario)
     replayer.run()

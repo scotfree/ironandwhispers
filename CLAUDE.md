@@ -216,9 +216,20 @@ touches the same files (`Game.php`, `Rules.php`, `Scenario.php`, `engine.py`, `B
 `EmpireTurn`), so rebase it onto `main`. Studio holds one branch at a time: deploying either
 overwrites the other.
 
-**Counterforce is an experiment in the simulator only** (2026-12-25): `counterforce` and
-`final_settling` in `sim/config.py`, both at the real rules by default. Nothing in the PHP, the
-client or `rules.html` knows them. With `counterforce` on, a resolved town can be fought over
+**Counterforce is game option 107** (2026-12-26; simulator only until then), off by default.
+One option sets two switches, `counterforce` and `final_settling: false`, because that is the pair
+the bots were trained and measured under. `Game::scenario()` lays options 103, 104 and 107 over the
+scenario (`Scenario::load($id, $overrides)`, the simulator's `load_scenario(**overrides)`), so
+rules, bots and statistics read one answer. The bots for it are MonoForce (101 value 6), MistForce
+(102 value 4) and the GPT entries, which switch to `cf3`'s weights under the option:
+`gpt/weights/*_counterforce.json`, where the Empire is GPT Empire-T3 (`Gpt::empireTurn`), a whole
+turn of its own rather than MonoLoc steered. Zombies play MonoForce and MistForce there. The older
+bots play legally but treat a won town as settled; the PHP Heuristic pair does too, where the
+simulator's fights for won towns. Checked three ways: `tests/test_counterforce.php` holds all four
+bots to the simulator's exact decisions, 150 whole PHP games (`tests/dump_log.php`) replayed step
+for step in `sim.replay`, and MonoForce v MistForce agrees between engines (21.2% PHP, 21.6%
+simulator, 6000 games each). After a deploy that adds options or statistics, reload both from the Studio's
+Manage Game page. The rule itself: With `counterforce` on, a resolved town can be fought over
 again: either side may commit to it, the holder adds the town's supply to its presence, only a
 switch of hands scores, and a town never becomes unresolved again. With `final_settling` off, the
 end of the game resolves nothing, so only a claim made in play scores. The second came out of the

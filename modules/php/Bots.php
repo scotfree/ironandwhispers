@@ -698,13 +698,14 @@ final class Bots
     }
 
     /**
-     * As mistPlacements, but the lead-taking pass calls mist2LeadTarget.
+     * As mistPlacements, but the lead-taking pass calls mist2LeadTarget, or
+     * mistForceLeadTarget with `$force`.
      *
      * @param array<string, array> $board
      * @param array<int, array{id: int, presence: int}> $hand
      * @return array<string, int[]>
      */
-    private static function mist2Placements(Scenario $scenario, array $board, array $hand): array
+    private static function mist2Placements(Scenario $scenario, array $board, array $hand, bool $force = false): array
     {
         $anyOpen = false;
         foreach ($board as $town) {
@@ -753,15 +754,19 @@ final class Bots
             foreach ($real as $cardId) {
                 $budget += $valueOf[$cardId];
             }
-            $target = self::mist2LeadTarget($scenario, $board, $budget);
+            $target = $force
+                ? self::mistForceLeadTarget($scenario, $board, $budget)
+                : self::mist2LeadTarget($scenario, $board, $budget);
             if ($target === null) {
                 break;
             }
             if ($bestTarget === null) {
                 $bestTarget = $target;
             }
-            $needed = Rules::troopPresence((int) $board[$target]['troops'], $scenario->unitPresence())
-                - Rules::cardPresence($board[$target]) + 1;
+            $needed = $force
+                ? self::mistForceLeadCost($scenario, $board[$target])
+                : Rules::troopPresence((int) $board[$target]['troops'], $scenario->unitPresence())
+                    - Rules::cardPresence($board[$target]) + 1;
             while ($real && $needed > 0) {
                 $cardId = array_shift($real);
                 $needed -= $valueOf[$cardId];
@@ -828,6 +833,134 @@ final class Bots
             }
         }
 
+        return $best;
+    }
+
+    // -- MistForce: Mist2 for Counterforce ----------------------------------
+
+    /**
+     * Port of MistForceInsurgency in sim/bots.py: attacks won towns and defends
+     * its own. With the rule off it is Mist2, card for card. With it on, every
+     * town the rebels do not hold is a target at the cost the defence bonus
+     * sets, one they do hold is worth cards only while troops stand in it, and
+     * the last open town is closed only when the final count is a win — which
+     * is why this bot alone needs the scores. Parity: tests/test_counterforce.php.
+     *
+     * @param array<string, array> $towns
+     * @param array<int, array{id: int, presence: int}> $hand
+     * @param array{empire: int, insurgency: int} $scores
+     * @return array{placements: array<string, int[]>, resolve: ?string}
+     */
+    public static function mistForceInsurgencyTurn(Scenario $scenario, array $towns, array $hand, array $scores): array
+    {
+        if (!$scenario->counterforce) {
+            return self::mist2InsurgencyTurn($scenario, $towns, $hand);
+        }
+        $resolve = self::mistForceResolution($scenario, $towns, $scores);
+        $board = $resolve === null ? $towns : self::mistApplyResolution($towns, $resolve);
+
+        return [
+            'placements' => self::mist2Placements($scenario, $board, $hand, true),
+            'resolve' => $resolve,
+        ];
+    }
+
+    /** MistForceInsurgency._lead_cost: presence still needed to win this town, or keep it. */
+    private static function mistForceLeadCost(Scenario $scenario, array $town): int
+    {
+        $bonus = $town['resolved'] ? (int) $town['supply'] : 0;
+        if ($town['winner'] === Rules::INSURGENCY) {
+            $bonus = -$bonus;
+        }
+        return Rules::troopPresence((int) $town['troops'], $scenario->unitPresence())
+            + $bonus - Rules::cardPresence($town) + 1;
+    }
+
+    /** MistForceInsurgency._prize: what taking this town would score. */
+    private static function mistForcePrize(Scenario $scenario, array $town, string $townId): int
+    {
+        return Rules::troopPresence((int) $town['troops'], $scenario->unitPresence())
+            + ($scenario->locationValue ? (int) $scenario->towns[$townId]['value'] : 0);
+    }
+
+    /** MistForceInsurgency._resolution */
+    private static function mistForceResolution(Scenario $scenario, array $board, array $scores): ?string
+    {
+        $closing = count(Rules::unresolvedTownIds($board)) === 1;
+        $best = null;
+        $bestKey = null;
+        foreach (Rules::legalResolutions($board, Rules::INSURGENCY, true) as $townId) {
+            $townId = (string) $townId;
+            $town = $board[$townId];
+            if (self::mistForceLeadCost($scenario, $town) > 0) {
+                continue;
+            }
+            if ($closing && !$town['resolved']
+                && !self::mistForceWinsByClosing($scenario, $board, $townId, $scores)) {
+                continue;
+            }
+            $taking = $town['winner'] !== Rules::INSURGENCY;
+            $key = [
+                $taking ? 1 : 0,
+                $taking ? self::mistForcePrize($scenario, $town, $townId) : (int) $town['troops'],
+                self::mistAdjacentOccupied($board, $town),
+                $townId,
+            ];
+            if ($bestKey === null || $key > $bestKey) {
+                $best = $townId;
+                $bestKey = $key;
+            }
+        }
+        return $best;
+    }
+
+    /**
+     * MistForceInsurgency._wins_by_closing: settle the board exactly as the
+     * rules would and read the winner.
+     */
+    private static function mistForceWinsByClosing(
+        Scenario $scenario, array $board, string $townId, array $scores,
+    ): bool {
+        $settle = static function (string $id) use ($scenario, &$board, &$scores): void {
+            $outcome = Rules::resolveTown(
+                $board, $id, $scenario->unitPresence(), $scenario->empireWinsTies,
+                $scenario->locationValue ? (int) $scenario->towns[$id]['value'] : 0, true,
+            );
+            $scores[$outcome['winner']] += $outcome['points'] + $outcome['locationPoints'];
+            $board = Rules::applyResolution($board, $id, $outcome['winner']);
+        };
+        $settle($townId);
+        if ($scenario->finalSettling) {
+            foreach (array_keys(array_filter($board, Rules::townIsChallenged(...))) as $id) {
+                $settle((string) $id);
+            }
+        }
+        $key = static fn(string $side): array =>
+            [$scores[$side], ...Rules::tiebreak($board, $side, $scenario->unitPresence())];
+        return $key(Rules::INSURGENCY) >= $key(Rules::EMPIRE);
+    }
+
+    /** MistForceInsurgency._lead_target */
+    private static function mistForceLeadTarget(Scenario $scenario, array $board, int $budget): ?string
+    {
+        $best = null;
+        $bestKey = null;
+        foreach ($board as $townId => $town) {
+            $townId = (string) $townId;
+            if ($town['winner'] !== Rules::EMPIRE && (int) $town['troops'] === 0) {
+                continue;   // ours and quiet, or open ground: mistArrivalTarget's question
+            }
+            $cost = self::mistForceLeadCost($scenario, $town);
+            if ($cost <= 0 || $cost > $budget) {
+                continue;
+            }
+            $key = [-self::mistForcePrize($scenario, $town, $townId), $cost,
+                    self::mistAdjacentTroops($board, $town), $townId];
+            if ($bestKey === null || $key < $bestKey) {
+                $best = $townId;
+                $bestKey = $key;
+            }
+        }
         return $best;
     }
 
@@ -1073,10 +1206,20 @@ final class Bots
      * This is an upper bound on real presence, which is what makes a
      * resolution against it *certain* rather than merely likely.
      *
+     * On a board marked by `monoForceEmpireTurn` the defence bonus of a
+     * resolved town is in the number too, on whichever side holds it.
+     *
      * @param array{pile: array, revealed: array} $town
      */
     public static function globWorstCase(Scenario $scenario, array $town): int
     {
+        if (!empty($town['force']) && $town['resolved']) {
+            $town['force'] = false;
+            $cards = self::globWorstCase($scenario, $town);
+            $bonus = (int) $town['supply'];
+            return $town['winner'] === Rules::EMPIRE ? max(0, $cards - $bonus) : $cards + $bonus;
+        }
+
         $known = 0;
         foreach ($town['revealed'] as $card) {
             $known += (int) $card['presence'];
@@ -1976,7 +2119,9 @@ final class Bots
         // march leaves behind, then name losses.
         $board = $towns;
 
-        $resolve = self::globResolution($scenario, $board);
+        $resolve = self::isForce($board)
+            ? self::monoForceResolution($scenario, $board)
+            : self::globResolution($scenario, $board);
         if ($resolve !== null) {
             $board = self::globApplyResolution($board, $resolve);
         }
@@ -1994,6 +2139,146 @@ final class Bots
             'resolve' => $resolve,
             'disband' => self::globDisband($scenario, $board),
         ];
+    }
+
+    // -- MonoForce: MonoLoc for Counterforce -----------------------------------
+    //
+    // Ported from MonoForceEmpire in sim/bots.py, the specification: takes towns
+    // back and defends its own. It is MonoLoc's turn with a different idea of
+    // what is safe, and that idea is carried on the board: every town is marked
+    // `force`, which puts the defence bonus into globWorstCase and stops
+    // monolithSafeWith taking a resolved town for settled. Everything built on
+    // those two follows. Parity: tests/test_counterforce.php.
+
+    /**
+     * @param array<string, array> $towns
+     * @return array{produce: array<string, int>, moves: array<int, array{from: string, to: string, count: int}>, resolve: ?string, disband: array<string, int>}
+     */
+    public static function monoForceEmpireTurn(Scenario $scenario, array $towns): array
+    {
+        if ($scenario->counterforce) {
+            foreach ($towns as $townId => $town) {
+                $towns[$townId]['force'] = true;
+            }
+        }
+        return self::monolithTurn($scenario, $towns, true);
+    }
+
+    /** Whether this is a board MonoForce is planning on. */
+    private static function isForce(array $board): bool
+    {
+        return !empty($board[array_key_first($board)]['force']);
+    }
+
+    /** MonoForceEmpire._prize: expected points for a town the Empire does not hold. */
+    private static function monoForcePrize(Scenario $scenario, array $belief, array $board, string $townId): float
+    {
+        return self::estimate($belief, $board[$townId])
+            + ($scenario->locationValue ? (int) $scenario->towns[$townId]['value'] : 0);
+    }
+
+    /**
+     * MonoForceEmpire._resolution: the richest certain win, and failing any,
+     * beating off a challenge in a town that could fall next turn.
+     */
+    private static function monoForceResolution(Scenario $scenario, array $board): ?string
+    {
+        $belief = self::belief($scenario, $board);
+        $reach = $scenario->handSize * $scenario->maxCardPresence();
+        $best = null;
+        $bestKey = null;
+        foreach (Rules::legalResolutions($board, Rules::EMPIRE, true) as $townId) {
+            $townId = (string) $townId;
+            $town = $board[$townId];
+            $strength = Rules::troopPresence((int) $town['troops'], $scenario->unitPresence());
+            $worst = self::globWorstCase($scenario, $town);
+            if ($strength < $worst) {
+                continue;
+            }
+            if ($town['winner'] === Rules::EMPIRE) {
+                if ($strength >= $worst + $reach) {
+                    continue;   // still safe after another whole hand
+                }
+                $key = [0, 0.0, (int) $town['troops'], $townId];
+            } else {
+                $key = [1, self::monoForcePrize($scenario, $belief, $board, $townId),
+                        Rules::townProduction($town), $townId];
+            }
+            if ($bestKey === null || $key > $bestKey) {
+                $best = $townId;
+                $bestKey = $key;
+            }
+        }
+        return $best;
+    }
+
+    /** MonoForceEmpire._march_the_army: rebel-won ground is a target, not a refuge. */
+    private static function monoForceMarchTheArmy(
+        Scenario $scenario, array &$board, string $army, callable $available, callable $commit,
+    ): string {
+        $belief = self::belief($scenario, $board);
+        $here = $board[$army];
+        $cardsHere = Rules::townCardCount($here);
+        $keep = $here['winner'] === Rules::EMPIRE && self::monolithSafeWith($scenario, $board, $army, 1) ? 1 : 0;
+        $moving = $available($army) - $keep;
+        if ($moving <= 0) {
+            return $army;
+        }
+
+        $stayingSafe = self::monolithSafeWith($scenario, $board, $army, (int) $here['troops']);
+        // Mid-siege: stay to collect on ground taken by this same rule.
+        if ($here['winner'] !== Rules::EMPIRE && $cardsHere > 0 && $stayingSafe) {
+            return $army;
+        }
+
+        $arrivingSafe = static fn(string $targetId): bool => self::monolithSafeWith(
+            $scenario, $board, $targetId, (int) $board[$targetId]['troops'] + $moving,
+        );
+
+        $targets = [];
+        foreach ($board as $townId => $town) {
+            if ($town['winner'] !== Rules::EMPIRE && Rules::townCardCount($town) > 0) {
+                $targets[(string) $townId] = self::monoForcePrize($scenario, $belief, $board, (string) $townId);
+            }
+        }
+
+        $best = null;
+        $bestKey = null;
+        foreach ($here['neighbors'] as $townId) {
+            if (($targets[$townId] ?? 0) <= 0 || !$arrivingSafe($townId)) {
+                continue;
+            }
+            $key = [$targets[$townId], (int) $board[$townId]['production'], (int) $board[$townId]['supply'], $townId];
+            if ($bestKey === null || $key > $bestKey) {
+                $best = $townId;
+                $bestKey = $key;
+            }
+        }
+
+        if ($best === null) {
+            unset($targets[$army]);
+            $best = self::monolithStepToward($board, $army, array_map('strval', array_keys($targets)), true);
+            if ($best === null || !$arrivingSafe($best)) {
+                $open = [];
+                foreach ($board as $townId => $town) {
+                    if (!$town['resolved'] && (int) $town['troops'] === 0 && $townId !== $army) {
+                        $open[] = (string) $townId;
+                    }
+                }
+                $best = self::monolithStepToward($board, $army, $open, true);
+            }
+            if ($best === null || !$arrivingSafe($best)) {
+                $best = null;
+                if (!$stayingSafe) {
+                    $best = self::monolithRetreatTo($scenario, $board, $army);
+                    $moving = $available($army);
+                }
+            }
+        }
+        if ($best !== null && $commit($army, $best, $moving)) {
+            return $best;
+        }
+        return $army;
     }
 
     /** _army_town: the largest garrison, ties by town id. */
@@ -2019,7 +2304,7 @@ final class Bots
     private static function monolithSafeWith(Scenario $scenario, array $board, string $townId, int $troops): bool
     {
         $town = $board[$townId];
-        if ($town['resolved']) {
+        if ($town['resolved'] && empty($town['force'])) {
             return true;
         }
         return Rules::troopPresence($troops, $scenario->unitPresence())
@@ -2170,12 +2455,30 @@ final class Bots
                 $commit($townId, $retreat, $available($townId));
             }
         }
+
+        // MonoForce: a garrison in a won town can be beaten too.
+        if (!self::isForce($board)) {
+            return;
+        }
+        foreach ($ids as $townId) {
+            if (!$board[$townId]['resolved'] || $townId === $army || $available($townId) <= 0
+                || self::monolithSafeWith($scenario, $board, $townId, (int) $board[$townId]['troops'])) {
+                continue;
+            }
+            $retreat = self::monolithRetreatTo($scenario, $board, $townId);
+            if ($retreat !== null) {
+                $commit($townId, $retreat, $available($townId));
+            }
+        }
     }
 
     /** _march_the_army: returns where the army ends the turn. */
     private static function monolithMarchTheArmy(
         Scenario $scenario, array &$board, string $army, callable $available, callable $commit, bool $claims,
     ): string {
+        if (self::isForce($board)) {
+            return self::monoForceMarchTheArmy($scenario, $board, $army, $available, $commit);
+        }
         $belief = self::belief($scenario, $board);
         $here = $board[$army];
 

@@ -187,6 +187,16 @@ final class Gpt
     private const REBEL_PRESENCE_BINS = 4;
     private const REBEL_TROOP_BINS = 4;
     private const REBEL_HAND_BINS = 4;
+    /** Under Counterforce a town's token is (holder, presence, troops), presence in finer bins. */
+    private const COUNTERFORCE_BINS = 6;
+
+    /** The town token both sides use under Counterforce: HOLDERS is (nobody, Empire, rebels). */
+    private static function counterforceToken(array $town, int $presence, int $troops): int
+    {
+        $holder = !$town['resolved'] ? 0 : ($town['winner'] === Rules::EMPIRE ? 1 : 2);
+        return ($holder * self::COUNTERFORCE_BINS + self::bin($presence, self::COUNTERFORCE_BINS))
+            * self::REBEL_TROOP_BINS + self::bin($troops, self::REBEL_TROOP_BINS);
+    }
 
     /**
      * The rebel GPT's whole turn: a resolution, then one placement per card in hand order.
@@ -197,14 +207,17 @@ final class Gpt
      */
     public static function rebelTurn(Scenario $scenario, array $towns, array $hand): array
     {
-        $gpt = new self(GptWeights::REBEL);
+        $counterforce = $scenario->counterforce;
+        $gpt = new self($counterforce ? GptWeights::REBEL_COUNTERFORCE : GptWeights::REBEL);
         $vocab = $gpt->vocab();
         $townIds = $vocab['town_ids'];
         $actionBase = (int) $vocab['action_base'];
         $skip = (int) $vocab['skip'];
 
         // Vocabulary layout, as encoding.Vocabulary builds it.
-        $townStates = self::REBEL_PRESENCE_BINS * self::REBEL_TROOP_BINS;
+        $townStates = $counterforce
+            ? 3 * self::COUNTERFORCE_BINS * self::REBEL_TROOP_BINS
+            : self::REBEL_PRESENCE_BINS * self::REBEL_TROOP_BINS;
         $resolvedEmpire = $townStates;
         $resolvedRebels = $townStates + 1;
         $handBase = $townStates + 2;
@@ -213,6 +226,11 @@ final class Gpt
         $prompt = [(int) $vocab['bos']];
         foreach ($townIds as $townId) {
             $town = $towns[$townId];
+            if ($counterforce) {
+                $prompt[] = self::counterforceToken($town, Rules::cardPresence($town),
+                    Rules::troopPresence((int) $town['troops'], $scenario->unitPresence()));
+                continue;
+            }
             if ($town['resolved']) {
                 $prompt[] = $town['winner'] === Rules::EMPIRE ? $resolvedEmpire : $resolvedRebels;
                 continue;
@@ -236,7 +254,7 @@ final class Gpt
         }
 
         // 1. resolve, or decline to: whatever the rules allow, in map order
-        $declarable = array_flip(Rules::legalResolutions($towns, Rules::INSURGENCY));
+        $declarable = array_flip(Rules::legalResolutions($towns, Rules::INSURGENCY, $counterforce));
         $legal = [$skip];
         foreach ($townIds as $index => $townId) {
             if (isset($declarable[$townId])) {
@@ -248,10 +266,15 @@ final class Gpt
 
         // 2. one placement per card, the previous choice fed in before each
         $placements = [];
+        $after = $towns;
+        if ($resolve !== null) {
+            $after[$resolve]['resolved'] = true;
+        }
+        $placeable = array_flip(Rules::placeableTownIds($after, $counterforce));
         foreach (array_values($hand) as $card) {
             $legal = [];
             foreach ($townIds as $index => $townId) {
-                if (!$towns[$townId]['resolved'] && $townId !== $resolve) {
+                if (isset($placeable[$townId])) {
                     $legal[] = $actionBase + $index;
                 }
             }
@@ -264,5 +287,102 @@ final class Gpt
         }
 
         return ['placements' => $placements, 'resolve' => $resolve];
+    }
+
+    // -- the Counterforce Empire: gpt/empire_t3_policy.py ---------------------
+
+    /** How many single-troop marches it may make in a turn. */
+    private const EMPIRE_MOVE_SLOTS = 3;
+
+    /**
+     * The Counterforce Empire GPT's whole turn: a resolution, a build to
+     * capacity everywhere, then up to three single-troop marches.
+     *
+     * Unlike `Bots::gptEmpireTurn` nothing here is MonoLoc's: every choice is
+     * the model's. The marches are chosen on the board as the resolution left
+     * it, which a person sees before marching too. Its picture of a town is
+     * what the pile could be worth at most, so it reads nothing hidden.
+     *
+     * @param array<string, array> $towns
+     * @return array{produce: array<string, int>, moves: array<int, array{from: string, to: string, count: int}>, resolve: ?string, disband: array<string, int>}
+     */
+    public static function empireTurn(Scenario $scenario, array $towns): array
+    {
+        $gpt = new self(GptWeights::EMPIRE_COUNTERFORCE);
+        $vocab = $gpt->vocab();
+        $townIds = $vocab['town_ids'];
+        $none = (int) $vocab['skip'];
+        $actionOf = [];
+        foreach ($townIds as $index => $townId) {
+            $actionOf[$townId] = (int) $vocab['action_base'] + $index;
+        }
+        $townOf = array_flip($actionOf);
+
+        $logits = $gpt->feed((int) $vocab['bos']);
+        foreach ($townIds as $townId) {
+            $logits = $gpt->feed(self::counterforceToken(
+                $towns[$townId],
+                Bots::globWorstCase($scenario, $towns[$townId]),
+                (int) $towns[$townId]['troops'],
+            ));
+        }
+
+        // 1. resolve, or decline to
+        $declarable = array_flip(Rules::legalResolutions($towns, Rules::EMPIRE, $scenario->counterforce));
+        $legal = [$none];
+        foreach ($townIds as $townId) {
+            if (isset($declarable[$townId])) {
+                $legal[] = $actionOf[$townId];
+            }
+        }
+        $token = self::argmax($logits, $legal);
+        $resolve = $townOf[$token] ?? null;
+
+        $board = $towns;
+        if ($resolve !== null) {
+            $outcome = Rules::resolveTown(
+                $board, $resolve, $scenario->unitPresence(), $scenario->empireWinsTies, 0, $scenario->counterforce,
+            );
+            $board = Rules::applyResolution($board, $resolve, $outcome['winner']);
+        }
+
+        // 2. build to capacity: not a decision, so not a token
+        $produce = [];
+        foreach (Rules::productionSites($board, $scenario->productionCost) as $site) {
+            $produce[$site] = Rules::productionCapacity($board, $site, $scenario->productionCost);
+        }
+        foreach ($produce as $site => $count) {
+            $board[$site]['troops'] += $count;
+        }
+
+        // 3. the marches, each a from and a to
+        $remaining = array_map(static fn(array $town): int => (int) $town['troops'], $board);
+        $moves = [];
+        for ($slot = 0; $slot < self::EMPIRE_MOVE_SLOTS; $slot++) {
+            $legal = [$none];
+            foreach ($townIds as $townId) {
+                if ($remaining[$townId] > 0) {
+                    $legal[] = $actionOf[$townId];
+                }
+            }
+            $token = self::argmax($gpt->feed($token), $legal);
+            $from = $townOf[$token] ?? null;
+
+            $legal = $from === null ? [$none] : array_map(
+                static fn(string $id): int => $actionOf[$id], $board[$from]['neighbors'],
+            );
+            $token = self::argmax($gpt->feed($token), $legal);
+            if ($from === null) {
+                continue;
+            }
+            $to = $townOf[$token];
+            $remaining[$from]--;
+            // Troops taking the same road are one march, in the order first taken.
+            $road = "{$from}>{$to}";
+            $moves[$road] ??= ['from' => $from, 'to' => $to, 'count' => 0];
+            $moves[$road]['count']++;
+        }
+
+        return ['produce' => $produce, 'moves' => array_values($moves), 'resolve' => $resolve, 'disband' => []];
     }
 }

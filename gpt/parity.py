@@ -13,6 +13,10 @@ the ones the bots actually meet, with piles and garrisons of realistic sizes.
 The rebels' fixture also records the logits of the resolve decision, so a
 drift in the forward pass shows up as a number before it shows up as a move.
 
+The Counterforce weights have a fixture each of their own, played and recorded
+under the rules game option 107 plays: `*_counterforce_parity.jsonl`. That
+Empire is GPT Empire-T3, a different policy from the ordinary one.
+
 Regenerate after exporting new weights; it is the PHP that must move.
 """
 
@@ -26,12 +30,15 @@ import numpy as np
 
 from sim.config import load_scenario
 from sim.engine import Card, Side, apply_empire_turn, apply_insurgency_turn, new_game, prepare_turn
-from sim.parity import FIXTURES, HAND_UID, deal, positions
+from sim.parity import FIXTURES, HAND_UID, deal, fought_over, positions
 
 from . import karpathy_numpy as KN
 from .empire_policy import ClaimingMonoLoc, EmpireChooser
 from .empire_policy import new_config as empire_config
 from .empire_policy import vocabulary as empire_vocabulary
+from .empire_t3_encoding import vocabulary as t3_vocabulary
+from .empire_t3_policy import GptEmpireT3Policy
+from .empire_t3_policy import new_config as t3_config
 from .encoding import vocabulary as rebel_vocabulary
 from .export_weights import WEIGHTS
 from .policy import GptPolicy
@@ -39,13 +46,18 @@ from .policy import new_config as rebel_config
 
 REBEL_FIXTURE = FIXTURES / "gpt_rebel_parity.jsonl"
 EMPIRE_FIXTURE = FIXTURES / "gpt_empire_parity.jsonl"
+COUNTERFORCE = dict(counterforce=True, final_settling=False, location_value=True)
 
 
 def load(side: str, scenario):
-    record = json.loads((WEIGHTS / f"{side}.json").read_text())
+    """The shipped weights for `side` under this scenario's rules."""
+    name = f"{side}_counterforce" if scenario.counterforce else side
+    record = json.loads((WEIGHTS / f"{name}.json").read_text())
     m = record["model"]
     if side == "rebel":
         config = rebel_config(scenario, n_embd=m["n_embd"], n_head=m["n_head"], n_layer=m["n_layer"])
+    elif scenario.counterforce:
+        config = t3_config(scenario, n_embd=m["n_embd"], n_head=m["n_head"], n_layer=m["n_layer"])
     else:
         config = empire_config(scenario, n_embd=m["n_embd"], n_head=m["n_head"], n_layer=m["n_layer"])
     for name, matrix in record["state_dict"].items():
@@ -60,6 +72,8 @@ def shipped_bot(side: str, scenario, rng: random.Random | None = None):
     if side == "rebel":
         return GptPolicy(config=config, vocab=rebel_vocabulary(scenario), hand_size=scenario.hand_size,
                          rng=rng, greedy=True)
+    if scenario.counterforce:
+        return GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), rng=rng, greedy=True)
     return ClaimingMonoLoc(EmpireChooser(config, empire_vocabulary(scenario), rng=rng, greedy=True), rng)
 
 
@@ -78,11 +92,13 @@ def describe(state) -> dict:
 
 def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5):
     """Positions from greedy GPT-against-GPT games, each side's at its own turn."""
-    rv, ev = rebel_vocabulary(scenario), empire_vocabulary(scenario)
+    rv = rebel_vocabulary(scenario)
     for g in range(games):
         rng = random.Random(seed + g)
         rebel = GptPolicy(config=rebel_cfg, vocab=rv, hand_size=scenario.hand_size, rng=rng)
-        empire = ClaimingMonoLoc(EmpireChooser(empire_cfg, ev, rng=rng), rng)
+        empire = (GptEmpireT3Policy(config=empire_cfg, vocab=t3_vocabulary(scenario), rng=rng)
+                  if scenario.counterforce else
+                  ClaimingMonoLoc(EmpireChooser(empire_cfg, empire_vocabulary(scenario), rng=rng), rng))
         state = new_game(scenario, rng)
         for _ in range(200):
             prepare_turn(state)
@@ -116,6 +132,20 @@ def rebel_decision(config, scenario, state) -> dict:
 
 
 def empire_decision(config, scenario, state) -> dict:
+    if scenario.counterforce:
+        policy = GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), greedy=True)
+        plan = policy.choose(state)
+        # one troop a slot here; the PHP sends the same road once, with a count
+        roads: dict[tuple[str, str], int] = {}
+        for src, dst, n in plan.moves:
+            roads[src, dst] = roads.get((src, dst), 0) + n
+        plan.moves = [(src, dst, n) for (src, dst), n in roads.items()]
+        return {
+            "resolve": plan.resolve,
+            "produce": dict(sorted(plan.produce.items())),
+            "moves": [list(move) for move in plan.moves],
+            "disband": {},
+        }
     chooser = EmpireChooser(config, empire_vocabulary(scenario), greedy=True)
     plan = ClaimingMonoLoc(chooser, random.Random(0)).choose(state)
     return {
@@ -127,12 +157,19 @@ def empire_decision(config, scenario, state) -> dict:
 
 
 def main() -> None:
-    scenario = load_scenario("baseline", location_value=True)
+    record(load_scenario("baseline", location_value=True), REBEL_FIXTURE, EMPIRE_FIXTURE)
+    record(load_scenario("baseline", **COUNTERFORCE),
+           FIXTURES / "gpt_rebel_counterforce_parity.jsonl",
+           FIXTURES / "gpt_empire_counterforce_parity.jsonl")
+
+
+def record(scenario, rebel_fixture: Path, empire_fixture: Path) -> None:
     rebel_cfg, empire_cfg = load("rebel", scenario), load("empire", scenario)
     rebel_lines, empire_lines = [], []
     rng = random.Random(11)
 
-    for state, position in positions(scenario, 200):
+    boards = fought_over if scenario.counterforce else positions
+    for state, position in boards(scenario, 200):
         hand_state = state.clone()
         hand_state.hand = deal(scenario, rng)
         hand_state.to_move = Side.INSURGENCY
@@ -156,7 +193,7 @@ def main() -> None:
             empire_lines.append({"scenario": "baseline", "position": describe(snapshot),
                                  **empire_decision(empire_cfg, scenario, snapshot)})
 
-    for path, lines in ((REBEL_FIXTURE, rebel_lines), (EMPIRE_FIXTURE, empire_lines)):
+    for path, lines in ((rebel_fixture, rebel_lines), (empire_fixture, empire_lines)):
         path.write_text("".join(json.dumps(line) + "\n" for line in lines))
         print(f"{len(lines)} positions -> {path}")
 

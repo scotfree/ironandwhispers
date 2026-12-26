@@ -115,6 +115,22 @@ export class Resolve {
                     <div class="iaw-hint">${_('A location can only be resolved when your agents there are worth more than 0 presence. Decoys alone cannot claim it.')}</div>`;
         }
 
+        // Counterforce: this town was won already, so its holder digs in, and
+        // the number that decides it is not on the board as presence.
+        const town = this.target ? this.game.board.getTown(this.target) : null;
+        if (town?.resolved && this.target) {
+            const holder = town.winner === 'empire' ? _('the Empire') : _('the Rebels');
+            const mine = town.winner === this.args.side;
+            return `<div><b>${_('Fighting over')} ${this.townLabel(this.target)}</b></div>
+                <div class="iaw-hint">${_('Held by ${holder}, who add its supply of ${n} to their presence.')
+                    .replace('${holder}', holder)
+                    .replace('${n}', String(this.bga.gameui.gamedatas.scenario.towns[this.target].supply))}
+                    ${mine
+                        ? _('Win and the attackers are removed, but you score nothing: it is already yours.')
+                        : _('Win and it changes hands, and you score as usual.')}</div>
+                <div class="iaw-hint">${_('It happens at once, and cannot be taken back.')}</div>`;
+        }
+
         if (!this.target) {
             return `<div><b>${_('Resolve a town, or none')}</b></div>
                     <div class="iaw-hint">${explanation}</div>

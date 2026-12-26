@@ -185,7 +185,8 @@ export class InsurgencyTurn {
                 `<div><b>${_('Cards held for later')}: ${remaining}</b></div>`
                 + this.placementsHtml()
                 + `<div class="iaw-hint">${_('Drag a card onto a town, or click a card then a town. Anything you do not place stays in your hand; placing nothing is allowed.')}</div>`
-                + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd));
+                + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd,
+                    this.bga.gameui.gamedatas.finalSettling ?? true));
             this.buttons(0);
             return;
         }
@@ -196,7 +197,8 @@ export class InsurgencyTurn {
             + (remaining > 0
                 ? `<div class="iaw-hint">${_('Drag a card onto a town, or click a card then a town. Every card must go somewhere.')}</div>`
                 : `<div class="iaw-hint">${_('Confirm when you are happy with it.')}</div>`)
-            + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd));
+            + endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd,
+                    this.bga.gameui.gamedatas.finalSettling ?? true));
 
         this.buttons(remaining);
     }

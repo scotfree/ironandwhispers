@@ -39,7 +39,7 @@ class Stats
         'lone_garrisons_lost', 'empire_resolutions', 'rebels_resolutions',
         'first_battle_round', 'cards_looked', 'bluffs_captured',
         'starvation_warnings', 'starvation_losses', 'cards_unplayed',
-        'empire_bot', 'rebels_bot', 'map',
+        'empire_bot', 'rebels_bot', 'map', 'locations_retaken',
     ];
 
     /**
@@ -52,7 +52,7 @@ class Stats
     ];
     public const BOOLS = [
         'ended_by_deck', 'ended_by_board', 'ended_by_elimination', 'ended_by_agreement',
-        'location_value', 'rebels_hold_cards',
+        'location_value', 'rebels_hold_cards', 'counterforce',
     ];
 
     /** How a game ended, as the codes `gameEnded` takes. */
@@ -90,10 +90,16 @@ class Stats
         if ($rebelsHold) {
             $this->table->set('rebels_hold_cards', true);
         }
+        if ($this->scenario->counterforce) {
+            $this->table->set('counterforce', true);
+        }
     }
 
     /**
      * One location resolved, declared or in the end-of-game sweep.
+     *
+     * `$holder` is who already held it, when it is fought over again under
+     * Counterforce: the location counts follow the town to whoever has it now.
      *
      * @param array<int, array{presence: int}> $cards everything that was in the town
      */
@@ -107,6 +113,7 @@ class Stats
         int $troopsLost,
         array $cards,
         int $locationPoints = 0,
+        ?string $holder = null,
     ): void {
         if ($declaredBy === Rules::EMPIRE) {
             $this->table->inc('empire_resolutions', 1);
@@ -117,10 +124,16 @@ class Stats
             $this->table->set('first_battle_round', $round);
         }
 
+        $held = $winner === $holder;
+        if ($holder !== null && !$held) {
+            $this->table->inc($holder === Rules::EMPIRE ? 'empire_locations' : 'rebels_locations', -1);
+            $this->table->inc('locations_retaken', 1);
+        }
+
         if ($winner === Rules::EMPIRE) {
-            $this->table->inc('empire_locations', 1);
+            $this->table->inc('empire_locations', $held ? 0 : 1);
             $this->table->inc('empire_points_locations', $locationPoints);
-            if ($points === 0) {
+            if ($points === 0 && !$held) {
                 $this->table->inc('empire_zero_wins', 1);
             }
             if ($cardPresence > 0 && $cardPresence === $troopPresence) {
@@ -131,9 +144,9 @@ class Stats
             return;
         }
 
-        $this->table->inc('rebels_locations', 1);
+        $this->table->inc('rebels_locations', $held ? 0 : 1);
         $this->table->inc('rebels_points_locations', $locationPoints);
-        if ($points === 0) {
+        if ($points === 0 && !$held) {
             $this->table->inc('rebels_zero_wins', 1);
         }
         $this->table->inc('rebels_points_battle', $points);

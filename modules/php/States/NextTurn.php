@@ -83,7 +83,7 @@ class NextTurn extends GameState
                 // the rebels "anything" means any seeded town, decoys included:
                 // skipping on presence would tell the Empire every pile is a
                 // bluff. See Rules::offeredResolutions.
-                if (Rules::offeredResolutions($board->towns(), $side)) {
+                if (Rules::offeredResolutions($board->towns(), $side, $this->game->scenario()->counterforce)) {
                     return Resolve::class;
                 }
 
@@ -152,6 +152,8 @@ class NextTurn extends GameState
         $this->notify->all('gameEnding', clienttranslate('T${turn}: The game ends: ${reason}'), [
             'turn' => $this->game->round(),
             'reason' => $reason,
+            // Not shown: which rules the table played, for replaying its log.
+            'counterforce' => $this->game->scenario()->counterforce,
             'i18n' => ['reason'],
         ]);
 
@@ -159,12 +161,30 @@ class NextTurn extends GameState
         // ever set foot in is left open: presence is required to resolve
         // (Decision 5), and that holds for the sweep as much as for a declared
         // resolution.
+        //
+        // Under Counterforce as the table option plays it, none of that
+        // happens: what nobody resolved during play pays nobody, and the piles
+        // are only turned over. The rest is the simulator's `final_settling`,
+        // where a challenge still standing is settled too.
+        if (!$this->game->scenario()->finalSettling) {
+            $this->game->revealWhatIsLeft();
+            $this->game->recordGameEnd($code);
+
+            return EndScore::class;
+        }
+
         $towns = $this->game->board->towns();
+        $challenged = $this->game->scenario()->counterforce
+            ? array_keys(array_filter($towns, Rules::townIsChallenged(...)))
+            : [];
         foreach (Rules::unresolvedTownIds($towns) as $townId) {
             if (Rules::townIsUncontested($towns[$townId])) {
                 continue;
             }
             $this->game->resolveTown($townId, null);
+        }
+        foreach ($challenged as $townId) {
+            $this->game->resolveTown((string) $townId, null);
         }
 
         $this->game->recordGameEnd($code);

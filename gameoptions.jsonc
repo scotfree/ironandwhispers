@@ -60,9 +60,14 @@
       },
       "5": {
         "name": "GPT",
-        "description": "MonoLoc with its biggest choices made by a small trained neural network: what to resolve (gambles included), which locations to claim and with how many troops, and where the army goes. Twelve Towns with locations scoring only.",
+        "description": "MonoLoc with its biggest choices made by a small trained neural network: what to resolve (gambles included), which locations to claim and with how many troops, and where the army goes. Under Counterforce, a second network makes the whole turn. Twelve Towns with locations scoring only.",
         "tmdisplay": "GPT bot",
         "nobeginner": true
+      },
+      "6": {
+        "name": "MonoForce",
+        "description": "MonoLoc for Counterforce: takes back locations it has lost and defends the ones it holds. Without Counterforce it plays as MonoLoc.",
+        "tmdisplay": "MonoForce bot"
       }
     },
     "default": 0,
@@ -116,9 +121,14 @@
       },
       "3": {
         "name": "GPT",
-        "description": "A small neural network trained by playing against itself, choosing every resolution and every card. Twelve Towns with locations scoring only.",
+        "description": "A small neural network trained by playing against itself, choosing every resolution and every card. Under Counterforce it plays a second network, trained on those rules, and is the strongest rebel. Twelve Towns with locations scoring only.",
         "tmdisplay": "GPT rebels",
         "nobeginner": true
+      },
+      "4": {
+        "name": "MistForce",
+        "description": "Mist2 for Counterforce: attacks locations the Empire has won and defends its own. Without Counterforce it plays as Mist2.",
+        "tmdisplay": "MistForce bot"
       }
     },
     "default": 0,
@@ -203,6 +213,28 @@
         "name": "Two Valleys",
         "description": "Two valleys of six locations, joined only through Ferrygate.",
         "tmdisplay": "Two Valleys",
+        "nobeginner": true
+      }
+    },
+    "default": 0
+  },
+
+  // Counterforce: a resolved location can be fought over again, its holder
+  // defending with the location's supply, and only a change of hands scores.
+  // It also drops the settling at the end of the game (`final_settling`): the
+  // two go together, because a rebel bot learned to stop resolving and collect
+  // everything in the final sweep. See Game::OPT_COUNTERFORCE.
+  "107": {
+    "name": "Counterforce",
+    "values": {
+      "0": {
+        "name": "No",
+        "description": "A location is resolved once and settled for good."
+      },
+      "1": {
+        "name": "Yes",
+        "description": "A location that has been won can be taken back. Its holder adds its supply to their presence, and points are scored only when it changes hands. Locations still open at the end score nobody. In a solo game, choose MonoForce, MistForce or GPT: the other bots treat a won location as settled.",
+        "tmdisplay": "Counterforce",
         "nobeginner": true
       }
     },

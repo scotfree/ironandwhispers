@@ -59,6 +59,8 @@ class Game extends \Bga\GameFramework\Table
     public const BOT_MONOLITH = 3;
     public const BOT_MONOLOC = 4;
     public const BOT_GPT = 5;
+    /** MonoLoc for Counterforce (option 107): takes towns back, defends its own. */
+    public const BOT_MONOFORCE = 6;
 
     /**
      * Which Insurgency bot a solo game plays against.
@@ -80,6 +82,8 @@ class Game extends \Bga\GameFramework\Table
     public const REBEL_HEURISTIC = 1;
     public const REBEL_MIST2 = 2;
     public const REBEL_GPT = 3;
+    /** Mist2 for Counterforce (option 107): attacks won towns, defends its own. */
+    public const REBEL_MISTFORCE = 4;
 
     /**
      * Whether winning a resolution also scores the town's value (issue #1).
@@ -118,6 +122,20 @@ class Game extends \Bga\GameFramework\Table
         self::MAP_TWELVE_TOWNS => 'baseline',
         self::MAP_TWO_VALLEYS => 'twovalleys',
     ];
+
+    /**
+     * Counterforce: whether a resolved town can be fought over again.
+     *
+     * Either side may commit to a resolved town and resolve it again; its
+     * holder defends with the town's supply added, only a switch of hands
+     * scores, and a town never becomes open again. The option also turns the
+     * final settling off: what nobody resolved during play pays nobody. The two
+     * go together because the settling, where nobody can answer, was worth more
+     * than playing on (CLAUDE.md, Counterforce). Absent, the scenario decides.
+     */
+    public const OPT_COUNTERFORCE = 107;
+    public const COUNTERFORCE_OFF = 0;
+    public const COUNTERFORCE_ON = 1;
 
     /** Global variable names. */
     public const G_TO_MOVE = 'to_move';
@@ -159,7 +177,9 @@ class Game extends \Bga\GameFramework\Table
     }
 
     /**
-     * The scenario this table plays, chosen by game option 106.
+     * The scenario this table plays: the map from game option 106, with the
+     * rules options 103, 104 and 107 laid over it, so the rules, the bots and
+     * the statistics all read one answer.
      *
      * Loaded on first use rather than in the constructor, because the
      * constructor is too early to read a table option: BGA's Table reference
@@ -177,9 +197,27 @@ class Game extends \Bga\GameFramework\Table
             if (!isset(self::SCENARIO_FOR_MAP[$option])) {
                 throw new \RuntimeException("game option " . self::OPT_MAP . ": no map {$option}");
             }
-            $this->scenario = Scenario::load(self::SCENARIO_FOR_MAP[$option]);
+            $this->scenario = Scenario::load(self::SCENARIO_FOR_MAP[$option], $this->ruleOptions());
         }
         return $this->scenario;
+    }
+
+    /** The rules options this table set, as scenario keys. One never set is left to the scenario. */
+    private function ruleOptions(): array
+    {
+        $options = $this->bga->tableOptions;
+        $rules = [];
+        if (($value = $options->get(self::OPT_LOCATION_VALUE)) !== null) {
+            $rules['location_value'] = (int) $value === self::LOCATION_VALUE_ON;
+        }
+        if (($value = $options->get(self::OPT_REBELS_HOLD)) !== null) {
+            $rules['rebels_hold_cards'] = (int) $value === self::REBELS_HOLD_ON;
+        }
+        if (($value = $options->get(self::OPT_COUNTERFORCE)) !== null) {
+            $rules['counterforce'] = (int) $value === self::COUNTERFORCE_ON;
+            $rules['final_settling'] = !$rules['counterforce'];
+        }
+        return $rules;
     }
 
     // -- sides --------------------------------------------------------------
@@ -271,7 +309,9 @@ class Game extends \Bga\GameFramework\Table
         $this->bga->notify->all(
             'endOffered',
             $offered
-                ? clienttranslate('T${turn}: ${player_name} offers to end the game and resolve every town')
+                ? ($this->scenario()->finalSettling
+                    ? clienttranslate('T${turn}: ${player_name} offers to end the game and resolve every town')
+                    : clienttranslate('T${turn}: ${player_name} offers to end the game as it stands'))
                 : clienttranslate('T${turn}: ${player_name} withdraws the offer to end the game'),
             [
                 'turn' => $this->round(),
@@ -483,7 +523,7 @@ class Game extends \Bga\GameFramework\Table
      */
     public function declareResolution(string $townId, string $side): void
     {
-        if (!Rules::canDeclare($this->board->towns(), $townId, $side)) {
+        if (!Rules::canDeclare($this->board->towns(), $townId, $side, $this->scenario()->counterforce)) {
             throw new UserException($side === Rules::EMPIRE
                 ? clienttranslate('You have no troops in that town, or it is already resolved')
                 : clienttranslate('You have no cards in that town, or it is already resolved'));
@@ -516,7 +556,9 @@ class Game extends \Bga\GameFramework\Table
             $this->scenario()->unitPresence(),
             $this->scenario()->empireWinsTies,
             $this->scoresLocations() ? (int) $this->scenario()->towns[$townId]['value'] : 0,
+            $this->scenario()->counterforce,
         );
+        $held = $outcome['holder'] === $outcome['winner'];
 
         $this->board->markResolved($townId, $outcome);
         $this->bga->globals->set(self::G_LAST_RESOLVED, $townId);
@@ -534,13 +576,18 @@ class Game extends \Bga\GameFramework\Table
             $outcome['winner'] === Rules::EMPIRE ? 0 : (int) $town['troops'],
             array_merge($town['revealed'], $town['pile']),
             $outcome['locationPoints'],
+            $outcome['holder'],
         );
 
         $this->bga->notify->all(
             'townResolved',
-            $outcome['locationPoints'] > 0
-                ? clienttranslate('T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location')
-                : clienttranslate('T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence} — ${player_name} takes it for ${points}'),
+            match (true) {
+                $held => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} holds it, and nobody scores'),
+                $outcome['holder'] !== null && $outcome['locationPoints'] > 0 => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} takes it back for ${points}, and ${locationPoints} for the location'),
+                $outcome['holder'] !== null => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} takes it back for ${points}'),
+                $outcome['locationPoints'] > 0 => clienttranslate('T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location'),
+                default => clienttranslate('T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence} — ${player_name} takes it for ${points}'),
+            },
             [
                 'turn' => $this->round(),
                 'town_id' => $townId,
@@ -550,6 +597,10 @@ class Game extends \Bga\GameFramework\Table
                 'troopPresence' => $outcome['troopPresence'],
                 'points' => $outcome['points'],
                 'locationPoints' => $outcome['locationPoints'],
+                // Who held it before, when it was fought over again, and what
+                // the ground added to their side (Counterforce).
+                'holder' => $outcome['holder'],
+                'defence' => $outcome['defence'],
                 'winner' => $outcome['winner'],
                 'declaredBy' => $declaredBy,
                 'player_id' => $winnerPlayerId,
@@ -609,7 +660,9 @@ class Game extends \Bga\GameFramework\Table
         }
 
         try {
-            Rules::validatePlacements($towns, $hand, $placements, $this->rebelsHoldCards());
+            Rules::validatePlacements(
+                $towns, $hand, $placements, $this->rebelsHoldCards(), $this->scenario()->counterforce,
+            );
         } catch (IllegalMove $e) {
             throw new UserException($e->getMessage());
         }
@@ -773,6 +826,9 @@ class Game extends \Bga\GameFramework\Table
                 $moves,
             ),
             'troops' => array_map(fn(array $town) => $town['troops'], $towns),
+            // Not shown: where the Empire would rather lose troops, so a log of
+            // the game can be replayed exactly.
+            'disband' => $disband,
         ]);
 
         $looked = $this->empireLooks($towns, $plan['arrivals'], $actorId);
@@ -953,6 +1009,39 @@ class Game extends \Bga\GameFramework\Table
         return array_sum(array_map('count', $revealed));
     }
 
+    /**
+     * Turn over whatever is still face down when the game ends without the
+     * final settling. Nothing is scored; it lets the Empire see what it was
+     * looking at, and leaves a log with every placed card in it.
+     */
+    public function revealWhatIsLeft(): void
+    {
+        $revealed = [];
+        foreach ($this->board->towns() as $townId => $town) {
+            if (!$town['pile']) {
+                continue;
+            }
+            $this->board->reveal(array_column($town['pile'], 'id'));
+            $revealed[$townId] = array_map(
+                fn(array $card) => ['id' => $card['id'], 'type' => $card['type'], 'presence' => $card['presence']],
+                $town['pile'],
+            );
+        }
+        if (!$revealed) {
+            return;
+        }
+        $this->bga->notify->all(
+            'cardsRevealed',
+            clienttranslate('T${turn}: The cards still face down are turned over: ${town_labels}'),
+            [
+                'turn' => $this->round(),
+                'town_labels' => $this->townLabels(array_keys($revealed)),
+                'i18n' => ['town_labels'],
+                'revealed' => $revealed,
+            ],
+        );
+    }
+
     public function townLabel(string $townId): string
     {
         return $this->scenario()->towns[$townId]['label'] ?? $townId;
@@ -998,8 +1087,8 @@ class Game extends \Bga\GameFramework\Table
 
     /**
      * A zombie's turn: a player who has left is replaced by the strongest
-     * bots, MonoLoc and Mist2, whatever the solo options say (in a two-player
-     * game they are not shown). That is BGA's zombie level 2 — the best move
+     * bots, MonoLoc and Mist2 (MonoForce and MistForce under Counterforce),
+     * whatever the solo options say (in a two-player game they are not shown). That is BGA's zombie level 2 — the best move
      * on what that side may see, without planning ahead. A zombie that only
      * stood still left the person still playing with nothing to play against.
      *
@@ -1012,11 +1101,14 @@ class Game extends \Bga\GameFramework\Table
      * would close the last open location it places nothing at all. With the
      * location left open, the whole hand must still go down, and the cards it
      * kept back go onto the location it meant to resolve — still open, and one
-     * the Rebels are winning.
+     * the Rebels are winning. The Empire's needs one under Counterforce: it may
+     * have planned to build in a town that resolution would have taken back.
      */
     public function playZombieTurn(string $side, int $playerId, bool $mayResolve): void
     {
-        $turn = $this->botTurn($side, self::BOT_MONOLOC, self::REBEL_MIST2);
+        $turn = $this->scenario()->counterforce
+            ? $this->botTurn($side, self::BOT_MONOFORCE, self::REBEL_MISTFORCE)
+            : $this->botTurn($side, self::BOT_MONOLOC, self::REBEL_MIST2);
         if (!$mayResolve) {
             $intended = $turn['resolve'];
             $turn['resolve'] = null;
@@ -1028,8 +1120,23 @@ class Game extends \Bga\GameFramework\Table
                     $turn['placements'][$intended] = array_merge($turn['placements'][$intended] ?? [], $left);
                 }
             }
+            if ($side === Rules::EMPIRE && $intended !== null) {
+                $capacity = Rules::productionCapacity(
+                    $this->board->towns(), $intended, $this->scenario()->productionCost,
+                );
+                if (($turn['produce'][$intended] ?? 0) > $capacity) {
+                    $turn['produce'] = $this->withoutTown($turn['produce'], $intended);
+                }
+            }
         }
         $this->applyBotTurn($side, $turn, $playerId);
+    }
+
+    /** @param array<string, int> $counts */
+    private function withoutTown(array $counts, string $townId): array
+    {
+        unset($counts[$townId]);
+        return $counts;
     }
 
     /** The named bot's whole turn for this side, as plain data. */
@@ -1043,6 +1150,10 @@ class Game extends \Bga\GameFramework\Table
                 self::REBEL_HEURISTIC => Bots::insurgencyTurn($this->scenario(), $towns, $hand),
                 self::REBEL_MIST2 => Bots::mist2InsurgencyTurn($this->scenario(), $towns, $hand),
                 self::REBEL_GPT => Gpt::rebelTurn($this->scenario(), $towns, $hand),
+                self::REBEL_MISTFORCE => Bots::mistForceInsurgencyTurn($this->scenario(), $towns, $hand, [
+                    Rules::EMPIRE => $this->scoreForSide(Rules::EMPIRE),
+                    Rules::INSURGENCY => $this->scoreForSide(Rules::INSURGENCY),
+                ]),
                 default => Bots::mistInsurgencyTurn($this->scenario(), $towns, $hand),
             };
         }
@@ -1052,7 +1163,10 @@ class Game extends \Bga\GameFramework\Table
             self::BOT_GLOB2 => Bots::glob2EmpireTurn($this->scenario(), $towns),
             self::BOT_MONOLITH => Bots::monolithEmpireTurn($this->scenario(), $towns),
             self::BOT_MONOLOC => Bots::monolocEmpireTurn($this->scenario(), $towns),
-            self::BOT_GPT => Bots::gptEmpireTurn($this->scenario(), $towns),
+            self::BOT_GPT => $this->scenario()->counterforce
+                ? Gpt::empireTurn($this->scenario(), $towns)
+                : Bots::gptEmpireTurn($this->scenario(), $towns),
+            self::BOT_MONOFORCE => Bots::monoForceEmpireTurn($this->scenario(), $towns),
             default => Bots::globEmpireTurn($this->scenario(), $towns),
         };
     }
@@ -1077,21 +1191,13 @@ class Game extends \Bga\GameFramework\Table
     /** Whether this table scores location value, from game option 103 or else the scenario. */
     public function scoresLocations(): bool
     {
-        $option = $this->bga->tableOptions->get(self::OPT_LOCATION_VALUE);
-        if ($option === null) {
-            return $this->scenario()->locationValue;
-        }
-        return (int) $option === self::LOCATION_VALUE_ON;
+        return $this->scenario()->locationValue;
     }
 
     /** Whether the rebels may hold cards at this table, from game option 104 or else the scenario. */
     public function rebelsHoldCards(): bool
     {
-        $option = $this->bga->tableOptions->get(self::OPT_REBELS_HOLD);
-        if ($option === null) {
-            return $this->scenario()->rebelsHoldCards;
-        }
-        return (int) $option === self::REBELS_HOLD_ON;
+        return $this->scenario()->rebelsHoldCards;
     }
 
     /** Which Empire bot this table chose, from game option 101. */
@@ -1145,6 +1251,8 @@ class Game extends \Bga\GameFramework\Table
         // rather than inside it.
         $result['locationValue'] = $this->scoresLocations();
         $result['rebelsHold'] = $this->rebelsHoldCards();
+        $result['counterforce'] = $this->scenario()->counterforce;
+        $result['finalSettling'] = $this->scenario()->finalSettling;
 
         return $result;
     }

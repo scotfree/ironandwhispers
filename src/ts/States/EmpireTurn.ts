@@ -337,7 +337,8 @@ export class EmpireTurn {
     private willLook(): string[] {
         return Object.keys(this.game.board.allTowns()).filter(townId => {
             const town = this.game.board.getTown(townId);
-            if (town.resolved || town.pileSize === 0) {
+            // A resolved town has a pile only under Counterforce, and is read there too.
+            if (town.pileSize === 0) {
                 return false;
             }
             // Whoever may still march is exactly whoever held still: the
@@ -444,7 +445,8 @@ export class EmpireTurn {
         }
 
         lines.push(this.supplyWarningHtml());
-        lines.push(endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd));
+        lines.push(endOfferHtml(this.offerEnd, this.args.opponentOfferedEnd,
+                    this.bga.gameui.gamedatas.finalSettling ?? true));
 
         this.moves.forEach((move, index) => {
             // The newest march flashes until the next action, so the thing you

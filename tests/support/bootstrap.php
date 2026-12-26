@@ -48,7 +48,8 @@ function newGame(int $sideOption = Game::SIDES_FIRST_IS_EMPIRE, int $seed = 1,
                  int $rebelOption = Game::REBEL_MIST,
                  int $locationValue = Game::LOCATION_VALUE_OFF,
                  int $rebelsHold = Game::REBELS_HOLD_OFF,
-                 int $map = Game::MAP_TWELVE_TOWNS): Game
+                 int $map = Game::MAP_TWELVE_TOWNS,
+                 int $counterforce = Game::COUNTERFORCE_OFF): Game
 {
     Db::reset();
     Db::loadSchema(dirname(__DIR__, 2) . '/dbmodel.sql');
@@ -60,6 +61,7 @@ function newGame(int $sideOption = Game::SIDES_FIRST_IS_EMPIRE, int $seed = 1,
     $game->bga->tableOptions->values[Game::OPT_REBEL_BOT] = $rebelOption;
     $game->bga->tableOptions->values[Game::OPT_LOCATION_VALUE] = $locationValue;
     $game->bga->tableOptions->values[Game::OPT_REBELS_HOLD] = $rebelsHold;
+    $game->bga->tableOptions->values[Game::OPT_COUNTERFORCE] = $counterforce;
     // Before anything asks for the scenario: Game::scenario() reads the map
     // once, on first use.
     $game->bga->tableOptions->values[Game::OPT_MAP] = $map;
@@ -82,7 +84,9 @@ function newGame(int $sideOption = Game::SIDES_FIRST_IS_EMPIRE, int $seed = 1,
 function newSoloGame(int $sideOption = Game::SIDES_FIRST_IS_EMPIRE, int $seed = 1,
                      int $botOption = Game::BOT_GLOB,
                      int $rebelOption = Game::REBEL_MIST,
-                     int $map = Game::MAP_TWELVE_TOWNS): Game
+                     int $map = Game::MAP_TWELVE_TOWNS,
+                     int $locationValue = Game::LOCATION_VALUE_OFF,
+                     int $counterforce = Game::COUNTERFORCE_OFF): Game
 {
     Db::reset();
     Db::loadSchema(dirname(__DIR__, 2) . '/dbmodel.sql');
@@ -93,6 +97,8 @@ function newSoloGame(int $sideOption = Game::SIDES_FIRST_IS_EMPIRE, int $seed = 
     $game->bga->tableOptions->values[Game::OPT_BOT] = $botOption;
     $game->bga->tableOptions->values[Game::OPT_REBEL_BOT] = $rebelOption;
     $game->bga->tableOptions->values[Game::OPT_MAP] = $map;
+    $game->bga->tableOptions->values[Game::OPT_LOCATION_VALUE] = $locationValue;
+    $game->bga->tableOptions->values[Game::OPT_COUNTERFORCE] = $counterforce;
 
     $setup = new ReflectionMethod($game, 'setupNewGame');
     $setup->setAccessible(true);

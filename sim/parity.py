@@ -30,7 +30,8 @@ import json
 import random
 from pathlib import Path
 
-from .bots import GlobEmpire, ImperialMonolithBot, MistBot, MonoLocEmpire
+from .bots import (GlobEmpire, ImperialMonolithBot, MistBot, MistForceInsurgency, MonoForceEmpire,
+                   MonoLocEmpire)
 from .config import load_scenario
 from .engine import Card, Side, new_game
 
@@ -39,6 +40,17 @@ FIXTURE = FIXTURES / "glob_parity.jsonl"
 MIST_FIXTURE = FIXTURES / "mist_parity.jsonl"
 MONOLITH_FIXTURE = FIXTURES / "monolith_parity.jsonl"
 MONOLOC_FIXTURE = FIXTURES / "monoloc_parity.jsonl"
+MONOFORCE_FIXTURE = FIXTURES / "monoforce_parity.jsonl"
+MISTFORCE_FIXTURE = FIXTURES / "mistforce_parity.jsonl"
+
+# The two Counterforce bots are recorded under the rules BGA's option 107 plays,
+# with locations scoring half the time and the final settling a quarter of it.
+COUNTERFORCE_RULES = [
+    dict(counterforce=True, final_settling=False, location_value=True),
+    dict(counterforce=True, final_settling=False, location_value=False),
+    dict(counterforce=True, final_settling=True, location_value=True),
+    dict(counterforce=True, final_settling=False, location_value=False),
+]
 
 # Hand card ids the PHP fixture reader mirrors: card `HAND_UID + i` is hand
 # index i, which is how a placement of ids becomes a placement of indices.
@@ -72,6 +84,43 @@ def positions(scenario, count: int, seed: int = 7):
                 "pile": pile,
                 "revealed": revealed,
             }
+        yield state, position
+
+
+def fought_over(scenario, count: int, seed: int = 7):
+    """Random Counterforce positions: resolved towns may hold either side's pieces.
+
+    `positions` empties a resolved town, which under Counterforce is only how one
+    starts. How much of the board is resolved varies, so the last open town comes
+    up often enough to test when a bot is willing to close it, and the scores are
+    drawn close together because that is what decides it.
+    """
+    rng = random.Random(seed)
+    for i in range(count):
+        state = new_game(scenario, random.Random(i))
+        settled = rng.choice([0.25, 0.6, 0.92])
+        position = {}
+        for town_id, town in state.towns.items():
+            town.troops = rng.choice([0, 0, 1, 1, 2, 3, 4])
+            town.resolved = rng.random() < settled
+            town.winner = rng.choice([Side.EMPIRE, Side.INSURGENCY]) if town.resolved else None
+            quiet = town.resolved and rng.random() < 0.5
+            pile = [] if quiet else [rng.choice([0, 1]) for _ in range(rng.randint(0, 5))]
+            revealed = [] if quiet else [rng.choice([0, 1]) for _ in range(rng.randint(0, 2))]
+            town.pile = [Card(uid=1000 + j, type_id=f"presence{v}", presence=v)
+                         for j, v in enumerate(pile)]
+            town.revealed = [Card(uid=2000 + j, type_id=f"presence{v}", presence=v)
+                             for j, v in enumerate(revealed)]
+            position[town_id] = {
+                "troops": town.troops,
+                "resolved": town.resolved,
+                "winner": None if town.winner is None else town.winner.value,
+                "pile": pile,
+                "revealed": revealed,
+            }
+        if not state.unresolved:
+            continue        # the game is over; nobody is asked
+        state.scores = {Side.EMPIRE: rng.randint(4, 10), Side.INSURGENCY: rng.randint(4, 10)}
         yield state, position
 
 
@@ -126,11 +175,35 @@ def mist_decision(state, rng) -> dict:
     }
 
 
+def monoforce_decision(state, _rng) -> dict:
+    plan = MonoForceEmpire(random.Random(0)).choose(state)
+    return {
+        "resolve": plan.resolve,
+        "produce": dict(sorted(plan.produce.items())),
+        "moves": [list(move) for move in plan.moves],
+        "disband": dict(sorted(plan.disband.items())),
+    }
+
+
+def mistforce_decision(state, rng) -> dict:
+    """The scores matter here: this bot closes the last town only to win."""
+    state.hand = deal(state.scenario, rng)
+    state.to_move = Side.INSURGENCY
+    plan = MistForceInsurgency(random.Random(0)).choose(state)
+    return {
+        "hand": [c.presence for c in state.hand],
+        "resolve": plan.resolve,
+        "placements": {tid: list(ix) for tid, ix in sorted(plan.placements.items())},
+    }
+
+
 BOTS = {
     "glob": (glob_decision, FIXTURE),
     "mist": (mist_decision, MIST_FIXTURE),
     "monolith": (monolith_decision, MONOLITH_FIXTURE),
     "monoloc": (monoloc_decision, MONOLOC_FIXTURE),
+    "monoforce": (monoforce_decision, MONOFORCE_FIXTURE),
+    "mistforce": (mistforce_decision, MISTFORCE_FIXTURE),
 }
 
 
@@ -145,12 +218,22 @@ def main() -> None:
     decide, default_out = BOTS[args.bot]
     args.out = args.out or default_out
 
-    scenario = load_scenario(args.scenario)
     rng = random.Random(11)
     lines = []
-    for state, position in positions(scenario, args.count):
+    if args.bot in ("monoforce", "mistforce"):
+        share = -(-args.count // len(COUNTERFORCE_RULES))
+        boards = ((rules, state, position)
+                  for n, rules in enumerate(COUNTERFORCE_RULES)
+                  for state, position in fought_over(load_scenario(args.scenario, **rules), share, 7 + n))
+    else:
+        boards = ((None, state, position)
+                  for state, position in positions(load_scenario(args.scenario), args.count))
+    for rules, state, position in boards:
         decision = decide(state, rng)
         record = {"scenario": args.scenario, "position": position}
+        if rules is not None:
+            record["rules"] = rules
+            record["scores"] = {side.value: n for side, n in state.scores.items()}
         if "hand" in decision:
             record["hand"] = decision.pop("hand")
         record["decision"] = decision

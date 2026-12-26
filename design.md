@@ -310,6 +310,25 @@ Map and scenario are split because every parameter is still a guess. The separat
 
 ---
 
+### 13. Counterforce: a won location can be retaken — an experiment, behind game option 107 (2026-12-26)
+
+Decision 3 made a resolution final. Under this option either side may commit to a resolved
+location again and resolve it again. Its holder adds the location's **supply** to its presence, so
+dug-in ground costs more than open ground; the bonus is fixed, not cumulative. Points are paid only
+when it **changes hands**: a holder who beats off an attack scores nothing, and may declare only
+while there is an attack to beat off. A location never becomes open again, which is what keeps the
+board a clock — the game still ends the turn every location has been resolved.
+
+**The final settling goes with it.** Normally whatever is still open resolves at once when the game
+ends (Decision 1). A trained rebel stopped resolving altogether, ran the deck out, and collected
+every location in that settling, where nobody can answer it. With the option on, the end of the
+game resolves nothing: open locations and unresolved retakes score nobody.
+
+Measured, with locations scoring: MonoForce takes about 20% from MistForce, and the trained rebels
+beat every Empire we have. Retakes are rare, under one a game between the hand-written bots. So the
+rule tilts further toward the rebels as it stands; a larger defence bonus or stronger troops are
+the levers to try.
+
 ## Path to Release
 
 Where the project has to get to, and in what order. One line each. Marked **[verified]** where

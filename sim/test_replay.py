@@ -107,3 +107,12 @@ def test_monolith_leaves_no_garrison_where_a_visible_pile_could_beat_it(path):
                    and town.troops * state.scenario.unit.presence
                    < GlobEmpire.worst_case(state, town)]
         assert not exposed, f'R{decision.round}: exposed {exposed}'
+
+
+def test_a_whole_counterforce_game_from_the_php_replays():
+    """tests/dump_log.php wrote it: MonoForce against the rebel GPT, seed 3, option 107 on.
+    Regenerate it when the rules or either bot change on purpose."""
+    result = load(LOGS[0].parent.parent / 'tests' / 'fixtures' / 'counterforce_log.json')
+    assert result.final.scenario.counterforce and not result.final.scenario.final_settling
+    assert result.final.stats["locations_retaken"] > 0
+    assert result.final.scores == result.logged_scores

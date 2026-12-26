@@ -48,8 +48,9 @@ class InsurgencyTurn extends GameState
 
         return [
             // Every card must be placed (Decision 6), so the only real choice
-            // is how to split them across the towns still open.
-            'openTowns' => Rules::unresolvedTownIds($towns),
+            // is how to split them across the towns that will take them: the
+            // open ones, or any at all under Counterforce.
+            'openTowns' => Rules::placeableTownIds($towns, $this->game->scenario()->counterforce),
             'offeredEnd' => $this->game->hasOfferedEnd(Rules::INSURGENCY),
             'opponentOfferedEnd' => $this->game->hasOfferedEnd(Rules::EMPIRE),
         ];

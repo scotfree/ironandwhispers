@@ -141,6 +141,8 @@ export class BoardView {
         private scenario: ScenarioView,
         towns: Record<string, TownView>,
         private viewerSide: Side | null,
+        /** Game option 107: a won town can be retaken, and its supply defends it. */
+        private counterforce: boolean = false,
     ) {
         this.towns = towns;
     }
@@ -686,11 +688,20 @@ export class BoardView {
         // printed on a tile: a property of the place, shown whether or not
         // anybody holds it. Nothing once the rebels have won it.
         const supply = element.querySelector('.iaw-town-supply') as HTMLElement;
-        supply.textContent = String(this.supplyOf(townId));
-        supply.classList.toggle('denied', denied);
-        supply.title = denied
-            ? _('Taken by the Rebels: supplies the Empire nothing')
-            : _('Supply this location gives the Empire');
+        //
+        // Under Counterforce the same number defends whoever holds the town, so
+        // it stays on the board after the rebels win it, in their colour.
+        const digsIn = this.counterforce && town.resolved;
+        supply.textContent = String(digsIn ? definition.supply : this.supplyOf(townId));
+        supply.classList.toggle('denied', denied && !digsIn);
+        supply.classList.toggle('rebel-defence', denied && digsIn);
+        supply.title = digsIn
+            ? (denied
+                ? _('Defence: added to the Rebels\' presence if this location is fought over. Supplies the Empire nothing')
+                : _('Supply this location gives the Empire, and defence: added to its presence if this location is fought over'))
+            : denied
+                ? _('Taken by the Rebels: supplies the Empire nothing')
+                : _('Supply this location gives the Empire');
 
         const result = element.querySelector('.iaw-town-result') as HTMLElement;
         result.innerHTML = this.resultHtml(townId, town);

@@ -47,6 +47,7 @@ def setup(state, empire_bot: int = 0, rebels_bot: int = 0) -> None:
     state.stats["map"] = MAP_NUMBERS.get(state.scenario.map.id, -1)
     state.stats["location_value"] = bool(state.scenario.location_value)
     state.stats["rebels_hold_cards"] = bool(state.scenario.rebels_hold_cards)
+    state.stats["counterforce"] = bool(state.scenario.counterforce)
 
 
 def _inc(state, name: str, delta) -> None:
@@ -84,6 +85,7 @@ def resolution(state, declared_by, winner, card_presence: int, troop_presence: i
     if previous_winner is not None and not held:
         _inc(state, "empire_locations" if previous_winner is Side.EMPIRE
              else "rebels_locations", -1)
+        _inc(state, "locations_retaken", 1)
 
     if winner is Side.EMPIRE:
         _inc(state, "empire_locations", 0 if held else 1)

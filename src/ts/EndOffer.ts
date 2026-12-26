@@ -24,7 +24,23 @@ export function endOfferLabel(offered: boolean): string {
     return offered ? _('Withdraw offer to end') : _('Offer to end the game');
 }
 
-export function endOfferHtml(offered: boolean, opponentOffered: boolean): string {
+/** @param settles whether ending resolves what is still open; not so under Counterforce */
+export function endOfferHtml(offered: boolean, opponentOffered: boolean, settles = true): string {
+    if (!settles) {
+        const nothing = _('Locations still open score nobody.');
+        if (offered && opponentOffered) {
+            return `<div class="iaw-warning"><b>${_('Confirming ends the game.')}</b>
+                ${_('Your opponent has already offered, so the game stops as the board stands.')} ${nothing}</div>`;
+        }
+        if (offered) {
+            return `<div class="iaw-hint"><b>${_('Offering to end.')}</b>
+                ${_('The game stops when your opponent offers too.')} ${nothing}</div>`;
+        }
+        return opponentOffered
+            ? `<div class="iaw-hint"><b>${_('Your opponent has offered to end the game.')}</b>
+                ${_('Offer as well and it stops here.')} ${nothing}</div>`
+            : '';
+    }
     if (offered && opponentOffered) {
         return `<div class="iaw-warning"><b>${_('Confirming ends the game.')}</b>
                 ${_('Your opponent has already offered, so every remaining town resolves at once — at the presence standing in it today.')}</div>`;

@@ -124,6 +124,7 @@ export class Game {
             gamedatas.scenario,
             gamedatas.towns,
             this.side,
+            gamedatas.counterforce ?? false,
         );
         // The card counts are derived from the board, like the armies, so they
         // are redrawn whenever it changes: a look or a resolution turns cards
@@ -169,7 +170,7 @@ export class Game {
         }
 
         this.help = new Help(gamedatas.scenario, this.board,
-            gamedatas.locationValue ?? false, gamedatas.rebelsHold ?? false);
+            gamedatas.locationValue ?? false, gamedatas.rebelsHold ?? false, gamedatas.counterforce ?? false);
         this.help.install();
         this.renderPrimer();
 
@@ -847,6 +848,9 @@ export class Game {
         player_id: number;
         pile: CardView[];
         troopsLost: number;
+        /** Who held it already, and what the ground added to them: Counterforce. */
+        holder?: Side | null;
+        defence?: number;
     }) {
         // A real player's score is kept by the framework's counter, which
         // updates itself. The bot's is ours to move.
@@ -892,6 +896,8 @@ export class Game {
             troopPresence: args.troopPresence,
             points: args.points,
             locationPoints: args.locationPoints,
+            holder: args.holder ?? null,
+            defence: args.defence ?? 0,
         }, () => this.board.setResolving(null));
     }
 

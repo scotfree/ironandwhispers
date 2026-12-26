@@ -9,7 +9,7 @@
  */
 import { BoardView } from "./BoardView";
 import { presenceHtml } from "./presence";
-import { primerEmpire, primerHold, primerLocations, primerRebels } from "./primers.generated";
+import { primerEmpire, primerCounterforce, primerHold, primerLocations, primerRebels } from "./primers.generated";
 
 /**
  * The player's manual, served from the game's own folder.
@@ -57,6 +57,8 @@ export class Help {
         private locationValue: boolean = false,
         /** Game option 104: whether the rebels may keep cards in hand. */
         private rebelsHold: boolean = false,
+        /** Game option 107: whether a won location can be fought over again. */
+        private counterforce: boolean = false,
     ) {
     }
 
@@ -204,17 +206,30 @@ export class Help {
         troopPresence: number;
         points: number;
         locationPoints: number;
+        holder: Side | null;
+        defence: number;
     }, onDismiss: () => void): void {
         document.getElementById('iaw-resolution')?.remove();
 
         const rebels = result.winner === 'insurgency';
         const label = this.scenario.towns[result.townId]?.label ?? result.townId;
-        const won = rebels
-            ? _('The Rebels won ${town}').replace('${town}', label)
-            : _('The Empire won ${town}').replace('${town}', label);
+        const held = result.holder === result.winner;
+        const verdict = held
+            ? (rebels ? _('The Rebels held ${town}') : _('The Empire held ${town}'))
+            : result.holder !== null
+                ? (rebels ? _('The Rebels took ${town} back') : _('The Empire took ${town} back'))
+                : (rebels ? _('The Rebels won ${town}') : _('The Empire won ${town}'));
+        const won = verdict.replace('${town}', label);
+        // Counterforce: what the ground added, beside whoever it was added to.
+        // Without it the card shows a side winning with the smaller number.
+        const dugIn = (side: Side) => result.holder === side && result.defence > 0
+            ? `<span class="iaw-resolution-defence" title="${_('Defence: this location\'s supply, added to whoever holds it')}">+${result.defence}</span>`
+            : '';
         // With location value (option 103) a walkover is worth something, so the
         // line about there being no prize only applies to capture-only scoring.
-        const scored = this.withIcons(result.locationPoints > 0
+        const scored = this.withIcons(held
+            ? _('and beat off the attack. Nobody scores: the ${town} location did not change hands')
+            : result.locationPoints > 0
             ? (result.points > 0
                 ? _('and scored ${points} ${presence} presence and ${value} for the ${town} location')
                 : _('and scored ${value} for the ${town} location'))
@@ -232,12 +247,12 @@ export class Help {
                 <div class="iaw-resolution-score">
                     <span class="iaw-resolution-side">
                         <span class="iaw-resolution-who">${_('Rebels')}</span>
-                        ${presenceHtml(result.cardPresence, 'large')}
+                        ${presenceHtml(result.cardPresence, 'large')}${dugIn('insurgency')}
                     </span>
                     <span class="iaw-resolution-dash">&ndash;</span>
                     <span class="iaw-resolution-side">
                         <span class="iaw-resolution-who">${_('Empire')}</span>
-                        ${presenceHtml(result.troopPresence, 'large')}
+                        ${presenceHtml(result.troopPresence, 'large')}${dugIn('empire')}
                     </span>
                 </div>
                 <div class="iaw-resolution-verdict">${won}</div>
@@ -317,7 +332,9 @@ export class Help {
             [`<span class="iaw-supply">2/4</span>`,
              _('${troop} Troops standing in this network, and the most it can supply.')],
             [`<span class="iaw-contribution">(2)</span>`,
-             _('What this ${town} location adds to that. A ${town} location the Rebels have won adds nothing, for ever.')],
+             this.counterforce
+                ? _('What this ${town} location adds to that. A ${town} location the Rebels hold adds nothing until the Empire takes it back.')
+                : _('What this ${town} location adds to that. A ${town} location the Rebels have won adds nothing, for ever.')],
             [`<span class="iaw-troops-doomed">&minus;1</span>`,
              _('${troop} Troops chosen to starve this turn. An army that cannot feed itself pulses red a turn ahead, and the army list says how many it will lose; if it is still short at the end of the Empire\'s next turn, the Empire chooses which ${troop} troops go.')],
             [`<span class="iaw-troop-delta">+1</span>
@@ -432,6 +449,7 @@ export class Help {
             ? primerRebels().replace('${hand}', String(this.scenario.handSize))
             : primerEmpire())
             + (this.locationValue ? primerLocations() : '')
+            + (this.counterforce ? primerCounterforce() : '')
             + (this.rebelsHold ? primerHold().replace('${hand}', String(this.scenario.handSize)) : ''));
 
         return `

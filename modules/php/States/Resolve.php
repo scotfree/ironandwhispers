@@ -56,6 +56,7 @@ class Resolve extends GameState
             'resolvable' => Rules::offeredResolutions(
                 $this->game->board->towns(),
                 $this->game->toMove(),
+                $this->game->scenario()->counterforce,
             ),
         ];
     }

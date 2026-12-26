@@ -296,6 +296,11 @@ $tile: #f6f1e6;
         color: #999;
         text-decoration: line-through;
     }
+
+    // Counterforce: it feeds the Empire nothing, but defends the rebels' hold.
+    &.rebel-defence {
+        color: $insurgency;
+    }
 }
 
 .iaw-town-name {
@@ -1499,6 +1504,20 @@ $ghost-arrow: color.mix($empire, #fff, 50%);
     flex-direction: column;
     align-items: center;
     gap: 5px;
+}
+
+// Counterforce: the ground's share, beside the presence it was added to. Out of
+// the flow, so one side having it does not push the two discs out of line.
+.iaw-resolution-side {
+    position: relative;
+}
+
+.iaw-resolution-defence {
+    position: absolute;
+    left: calc(50% + 20px);
+    bottom: 8px;
+    font: bold 15px/1 sans-serif;
+    color: #6a6a6a;
 }
 
 .iaw-resolution-who {

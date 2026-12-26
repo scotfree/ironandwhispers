@@ -436,15 +436,20 @@ final class Rules
      * are actually in. Without it the Empire freezes empty towns from anywhere
      * for free.
      *
+     * A resolved town is normally out of the game for good. Under Counterforce
+     * it can be fought over again: the side that lost it may declare wherever
+     * it has presence, and the holder only when there is a challenge to beat
+     * off.
+     *
      * @param array<string, array> $towns
      */
-    public static function canDeclare(array $towns, string $townId, string $side): bool
+    public static function canDeclare(array $towns, string $townId, string $side, bool $counterforce = false): bool
     {
         if (!isset($towns[$townId])) {
             return false;
         }
         $town = $towns[$townId];
-        if ($town['resolved']) {
+        if (!self::isDeclarable($town, $side, $counterforce)) {
             return false;
         }
         // Cards alone are not enough for the rebels: a pile of nothing but
@@ -453,6 +458,42 @@ final class Rules
         return $side === self::EMPIRE
             ? $town['troops'] > 0
             : self::cardPresence($town) > 0;
+    }
+
+    /** Whether a town's history lets this side declare it, presence aside. */
+    private static function isDeclarable(array $town, string $side, bool $counterforce): bool
+    {
+        if (!$town['resolved']) {
+            return true;
+        }
+        return $counterforce && ($town['winner'] !== $side || self::townIsChallenged($town));
+    }
+
+    /**
+     * Whether the side that lost this resolved town has pieces in it again.
+     * Counted in pieces, decoys included, so it says nothing that is not public.
+     */
+    public static function townIsChallenged(array $town): bool
+    {
+        if (!$town['resolved']) {
+            return false;
+        }
+        return $town['winner'] === self::EMPIRE
+            ? self::townCardCount($town) > 0
+            : $town['troops'] > 0;
+    }
+
+    /**
+     * The towns the rebels may place into: every open one, or under
+     * Counterforce every town on the map while any is still open.
+     *
+     * @param array<string, array> $towns
+     * @return string[]
+     */
+    public static function placeableTownIds(array $towns, bool $counterforce = false): array
+    {
+        $open = self::unresolvedTownIds($towns);
+        return $counterforce && $open ? array_map('strval', array_keys($towns)) : $open;
     }
 
     /**
@@ -468,14 +509,14 @@ final class Rules
      * @param array<string, array> $towns
      * @return string[]
      */
-    public static function offeredResolutions(array $towns, string $side): array
+    public static function offeredResolutions(array $towns, string $side, bool $counterforce = false): array
     {
         if ($side === self::EMPIRE) {
-            return self::legalResolutions($towns, $side);
+            return self::legalResolutions($towns, $side, $counterforce);
         }
         $ids = [];
-        foreach (self::unresolvedTownIds($towns) as $townId) {
-            if (self::townCardCount($towns[$townId]) > 0) {
+        foreach ($towns as $townId => $town) {
+            if (self::isDeclarable($town, $side, $counterforce) && self::townCardCount($town) > 0) {
                 $ids[] = $townId;
             }
         }
@@ -503,11 +544,11 @@ final class Rules
         return $town['troops'] === 0 && self::cardPresence($town) === 0;
     }
 
-    public static function legalResolutions(array $towns, string $side): array
+    public static function legalResolutions(array $towns, string $side, bool $counterforce = false): array
     {
         $ids = [];
-        foreach (self::unresolvedTownIds($towns) as $townId) {
-            if (self::canDeclare($towns, $townId, $side)) {
+        foreach (array_keys($towns) as $townId) {
+            if (self::canDeclare($towns, $townId, $side, $counterforce)) {
                 $ids[] = $townId;
             }
         }
@@ -527,13 +568,28 @@ final class Rules
      * `points` is the presence alone and `locationPoints` the value alone, so
      * the two can be reported and counted apart.
      *
-     * @return array{winner: string, cardPresence: int, troopPresence: int, points: int, locationPoints: int}
+     * `$holder` is who already holds the town, when it is being fought over
+     * again (Counterforce). The holder adds `$defence`, the town's own supply,
+     * to its side of the comparison, and only a switch of hands pays: beating
+     * off a challenge costs the challenger its pieces and scores nothing.
+     *
+     * @return array{winner: string, cardPresence: int, troopPresence: int, points: int, locationPoints: int, holder: ?string, defence: int}
      */
-    public static function resolutionOutcome(int $cardPresence, int $troopPresence, bool $empireWinsTies, int $locationValue = 0): array
-    {
-        if ($troopPresence > $cardPresence) {
+    public static function resolutionOutcome(
+        int $cardPresence,
+        int $troopPresence,
+        bool $empireWinsTies,
+        int $locationValue = 0,
+        ?string $holder = null,
+        int $defence = 0,
+    ): array {
+        $defence = $holder === null ? 0 : $defence;
+        $cards = $cardPresence + ($holder === self::INSURGENCY ? $defence : 0);
+        $troops = $troopPresence + ($holder === self::EMPIRE ? $defence : 0);
+
+        if ($troops > $cards) {
             $winner = self::EMPIRE;
-        } elseif ($cardPresence > $troopPresence) {
+        } elseif ($cards > $troops) {
             $winner = self::INSURGENCY;
         } else {
             $winner = $empireWinsTies ? self::EMPIRE : self::INSURGENCY;
@@ -543,8 +599,10 @@ final class Rules
             'winner' => $winner,
             'cardPresence' => $cardPresence,
             'troopPresence' => $troopPresence,
-            'points' => $winner === self::EMPIRE ? $cardPresence : $troopPresence,
-            'locationPoints' => $locationValue,
+            'points' => $winner === $holder ? 0 : ($winner === self::EMPIRE ? $cardPresence : $troopPresence),
+            'locationPoints' => $winner === $holder ? 0 : $locationValue,
+            'holder' => $holder,
+            'defence' => $defence,
         ];
     }
 
@@ -553,23 +611,55 @@ final class Rules
      *
      * @param array<string, array> $towns
      * @param int $locationValue the town's value, or 0 when locations are not scored
-     * @return array{winner: string, cardPresence: int, troopPresence: int, points: int, locationPoints: int}
+     * @return array{winner: string, cardPresence: int, troopPresence: int, points: int, locationPoints: int, holder: ?string, defence: int}
      */
-    public static function resolveTown(array $towns, string $townId, int $unitPresence, bool $empireWinsTies, int $locationValue = 0): array
-    {
+    public static function resolveTown(
+        array $towns,
+        string $townId,
+        int $unitPresence,
+        bool $empireWinsTies,
+        int $locationValue = 0,
+        bool $counterforce = false,
+    ): array {
         if (!isset($towns[$townId])) {
             throw new IllegalMove("unknown town {$townId}");
         }
-        if ($towns[$townId]['resolved']) {
+        if ($towns[$townId]['resolved'] && !$counterforce) {
             throw new IllegalMove("{$townId} is already resolved");
         }
+        $holder = $towns[$townId]['resolved'] ? $towns[$townId]['winner'] : null;
 
         return self::resolutionOutcome(
             self::cardPresence($towns[$townId]),
             self::troopPresence((int) $towns[$townId]['troops'], $unitPresence),
             $empireWinsTies,
             $locationValue,
+            $holder,
+            // The town's own supply, not townSupply(): that reads 0 once the
+            // rebels hold it, and the ground is as strong for them.
+            $holder === null ? 0 : (int) $towns[$townId]['supply'],
         );
+    }
+
+    /**
+     * The board after a resolution, for planning ahead. Board::markResolved is
+     * the same change made to the database: the loser's pieces go, the
+     * winner's stay, and everything left is face up.
+     *
+     * @param array<string, array> $towns
+     * @return array<string, array>
+     */
+    public static function applyResolution(array $towns, string $townId, string $winner): array
+    {
+        $town = $towns[$townId];
+        $empireWon = $winner === self::EMPIRE;
+        $town['resolved'] = true;
+        $town['winner'] = $winner;
+        $town['revealed'] = $empireWon ? [] : array_merge($town['revealed'], $town['pile']);
+        $town['pile'] = [];
+        $town['troops'] = $empireWon ? $town['troops'] : 0;
+        $towns[$townId] = $town;
+        return $towns;
     }
 
     // -- the tie-breaker ----------------------------------------------------
@@ -626,14 +716,19 @@ final class Rules
      * @param int[] $hand              card ids currently in hand
      * @param array<string, int[]> $placements  town id => card ids
      */
-    public static function validatePlacements(array $towns, array $hand, array $placements, bool $mayHold = false): void
-    {
+    public static function validatePlacements(
+        array $towns,
+        array $hand,
+        array $placements,
+        bool $mayHold = false,
+        bool $counterforce = false,
+    ): void {
         $placed = [];
         foreach ($placements as $townId => $cardIds) {
             if (!isset($towns[$townId])) {
                 throw new IllegalMove("unknown town {$townId}");
             }
-            if ($towns[$townId]['resolved']) {
+            if ($towns[$townId]['resolved'] && !$counterforce) {
                 throw new IllegalMove("{$townId} is resolved; no cards may be placed there");
             }
             foreach ($cardIds as $cardId) {
@@ -766,7 +861,8 @@ final class Rules
      * this turn counts as stationary: it did not move.
      *
      * A town whose pile is entirely face up has nothing left to read, so it is
-     * skipped: the pile only ever holds cards nobody has seen.
+     * skipped: the pile only ever holds cards nobody has seen. A resolved town
+     * has a pile only under Counterforce, where a look there works as anywhere.
      *
      * @param array<string, array> $towns    board after generation and movement
      * @param array<string, int> $arrivals   from planMoves()
@@ -776,7 +872,7 @@ final class Rules
     {
         $looks = [];
         foreach ($towns as $townId => $town) {
-            if ($town['resolved'] || count($town['pile']) === 0) {
+            if (count($town['pile']) === 0) {
                 continue;
             }
             $stationary = (int) $town['troops'] - ($arrivals[$townId] ?? 0);
