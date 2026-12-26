@@ -324,10 +324,13 @@ ends (Decision 1). A trained rebel stopped resolving altogether, ran the deck ou
 every location in that settling, where nobody can answer it. With the option on, the end of the
 game resolves nothing: open locations and unresolved retakes score nobody.
 
-Measured, with locations scoring: MonoForce takes about 20% from MistForce, and the trained rebels
-beat every Empire we have. Retakes are rare, under one a game between the hand-written bots. So the
-rule tilts further toward the rebels as it stands; a larger defence bonus or stronger troops are
-the levers to try.
+Measured, with locations scoring: roughly even, once the Empire bot plays properly. The first
+figures said the rebels ran away with it (MonoForce took 20% from MistForce and 2% from the trained
+rebels), and stronger troops or a larger defence bonus looked necessary. Then a person beat the
+trained rebels 17-4 by reinforcing threatened garrisons where the bot always walked out of them.
+Taught that one rule, MonoForce takes 58% from MistForce and 94% from the same trained rebels
+(2026-12-26). The rebel bots have not answered it yet, so this is not a balance finding either; it
+is a reason not to touch the numbers.
 
 ## Path to Release
 

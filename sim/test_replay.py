@@ -15,6 +15,7 @@ Run with:  sim/.venv/bin/python -m pytest sim -q
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 from pathlib import Path
 
@@ -39,7 +40,32 @@ BOTS = {
     # The rebel GPT with the weights of 882d0df. `gpt` means the weights in gpt/weights/ now,
     # so exporting new ones fails this entry: drop it then, as the game was not played with them.
     '1014378': {'insurgency': 'gpt'},
+    # Counterforce, so the `cf3` weights: the same goes for `rebel_counterforce.json`.
+    '1026027': {'insurgency': 'gpt'},
 }
+
+
+def plays_like(decision, bots) -> bool:
+    """Whether the named bot makes this turn, from the hand in some order.
+
+    The rebel GPT reads its hand in order, and an Empire player's log never
+    shows that order, only which cards went where.
+    """
+    names = bots.get('empire', 'glob2'), bots.get('insurgency', 'mist2')
+    if decision.side is Side.EMPIRE or names[1] != 'gpt':
+        return same(decision, decision.turn, bot_turn(decision, *names))
+
+    def values(turn, hand):
+        return {town: sorted(hand[i].presence for i in ids) for town, ids in turn.placements.items() if ids}
+
+    logged = values(decision.turn, decision.before.hand)
+    for hand in itertools.permutations(decision.before.hand):
+        asked = copy.deepcopy(decision)
+        asked.before.hand = list(hand)
+        turn = bot_turn(asked, *names)
+        if turn.resolve == decision.turn.resolve and values(turn, hand) == logged:
+            return True
+    return False
 
 
 @pytest.mark.parametrize('path', LOGS, ids=lambda p: p.stem)
@@ -50,8 +76,7 @@ def test_a_bot_turn_in_a_real_game_is_what_the_simulator_bot_would_play(path):
         pytest.skip('two people played this one: no bot turn to compare')
     bots = BOTS.get(path.stem, {})
     for decision in bot_turns:
-        bot = bot_turn(decision, bots.get('empire', 'glob2'), bots.get('insurgency', 'mist2'))
-        assert same(decision, decision.turn, bot), (
+        assert plays_like(decision, bots), (
             f'R{decision.round} {decision.side.value}: the PHP bot and the simulator bot disagree')
 
 

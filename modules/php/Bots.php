@@ -2127,11 +2127,14 @@ final class Bots
         }
 
         $standing = $board;
-        $moves = self::monolithMoves($scenario, $board, $claims);
-        $produce = self::monolithProduction($scenario, $standing, $board);
+        // Builds MonoForce already spent on reinforcement, and put on $board.
+        $raised = [];
+        $moves = self::monolithMoves($scenario, $board, $claims, raised: $raised);
+        $produce = array_diff_key(self::monolithProduction($scenario, $standing, $board), $raised);
         foreach ($produce as $townId => $count) {
             $board[$townId]['troops'] += $count;
         }
+        $produce += $raised;
 
         return [
             'produce' => $produce,
@@ -2210,6 +2213,140 @@ final class Bots
             }
         }
         return $best;
+    }
+
+    /** How much shorter of supply a reinforcement may leave the networks: MonoForceEmpire.OVERSUPPLY. */
+    private const MONOFORCE_OVERSUPPLY = 1;
+
+    /**
+     * MonoForceEmpire._reinforce: make certain every threatened garrison that
+     * can be, cheapest first, before anything withdraws.
+     */
+    private static function monoForceReinforce(
+        Scenario $scenario, array &$board, array &$origin, array &$held, array &$raised,
+        callable $available, callable $commit,
+    ): void {
+        while (true) {
+            $best = null;
+            $bestKey = null;
+            foreach ($board as $townId => $town) {
+                $townId = (string) $townId;
+                if ((int) $town['troops'] <= 0 || isset($held[$townId])
+                    || self::monolithSafeWith($scenario, $board, $townId, (int) $town['troops'])) {
+                    continue;
+                }
+                $plan = self::monoForceRelief($scenario, $board, $townId, $held, $raised, $available);
+                if ($plan === null) {
+                    continue;
+                }
+                $key = [array_sum(array_column($plan, 1)), -Rules::townProduction($town),
+                        -self::globWorstCase($scenario, $town), $townId];
+                if ($bestKey === null || $key < $bestKey) {
+                    $best = [$townId, $plan];
+                    $bestKey = $key;
+                }
+            }
+            if ($best === null) {
+                return;
+            }
+            [$target, $plan] = $best;
+            foreach ($plan as [$source, $sent, $build]) {
+                if ($build > 0) {
+                    $raised[$source] = $build;
+                    $board[$source]['troops'] += $build;
+                    $origin[$source] += $build;
+                }
+                if ($source !== $target) {
+                    $commit($source, $target, $sent);
+                }
+            }
+            $held[$target] = true;
+        }
+    }
+
+    /**
+     * MonoForceEmpire._relief: standing troops first, then troops raised next
+     * door, within what supply can stand.
+     *
+     * @return array<int, array{0: string, 1: int, 2: int}>|null source, troops sent, troops built there
+     */
+    private static function monoForceRelief(
+        Scenario $scenario, array $board, string $townId, array $held, array $raised, callable $available,
+    ): ?array {
+        foreach ([false, true] as $raising) {
+            $plan = self::monoForceGatherRelief($scenario, $board, $townId, $held, $raised, $available, $raising);
+            if ($plan === null) {
+                continue;
+            }
+            $after = $board;
+            foreach ($plan as [$source, $sent, $build]) {
+                $after[$source]['troops'] += $build - $sent;
+                $after[$townId]['troops'] += $sent;
+            }
+            if (self::globOverage($scenario, $after)
+                <= self::globOverage($scenario, $board) + self::MONOFORCE_OVERSUPPLY) {
+                return $plan;
+            }
+        }
+        return null;
+    }
+
+    /** MonoForceEmpire._gather_relief */
+    private static function monoForceGatherRelief(
+        Scenario $scenario, array $board, string $townId, array $held, array $raised,
+        callable $available, bool $raising,
+    ): ?array {
+        $capacity = static fn(string $id): int => isset($raised[$id])
+            ? 0 : Rules::productionCapacity($board, $id, $scenario->productionCost);
+        $town = $board[$townId];
+        $need = (int) ceil(self::globWorstCase($scenario, $town) / $scenario->unitPresence()) - (int) $town['troops'];
+        $plan = [];
+        $built = $capacity($townId);
+        if ($built > 0) {
+            $plan[] = [$townId, 0, $built];
+            $need -= $built;
+        }
+
+        $sources = [];
+        foreach ($town['neighbors'] as $sourceId) {
+            if (isset($held[$sourceId])) {
+                continue;
+            }
+            $source = $board[$sourceId];
+            $keep = $source['resolved'] ? 0 : 1;
+            $options = [];
+            foreach (array_unique([0, $raising ? $capacity($sourceId) : 0]) as $build) {
+                $spare = 0;
+                while ($spare < $available($sourceId) + $build - $keep && self::monolithSafeWith(
+                    $scenario, $board, $sourceId, (int) $source['troops'] + $build - $spare - 1)) {
+                    $spare++;
+                }
+                if ($spare > 0) {
+                    $options[] = [$spare, $build];
+                }
+            }
+            if ($options) {
+                $sources[] = [-max($options)[0], $sourceId, $options];
+            }
+        }
+        sort($sources);
+
+        foreach ($sources as [, $sourceId, $options]) {
+            if ($need <= 0) {
+                break;
+            }
+            $chosen = max($options);
+            foreach ($options as $option) {
+                if ($option[0] >= $need) {
+                    $chosen = $option;
+                    break;
+                }
+            }
+            $sent = min($chosen[0], $need);
+            $plan[] = [$sourceId, $sent, $chosen[1]];
+            $need -= $sent;
+        }
+        return $need <= 0 ? $plan : null;
     }
 
     /** MonoForceEmpire._march_the_army: rebel-won ground is a target, not a refuge. */
@@ -2390,7 +2527,7 @@ final class Bots
      */
     private static function monolithMoves(
         Scenario $scenario, array &$board, bool $claims,
-        ?GptChooser $chooser = null, ?string $gamble = null,
+        ?GptChooser $chooser = null, ?string $gamble = null, array &$raised = [],
     ): array {
         $origin = [];
         foreach ($board as $townId => $town) {
@@ -2398,8 +2535,12 @@ final class Bots
         }
         $departed = [];
         $moves = [];
+        $held = [];     // MonoForce: reinforced, so nobody leaves it this turn
 
-        $available = static function (string $townId) use (&$origin, &$departed): int {
+        $available = static function (string $townId) use (&$origin, &$departed, &$held): int {
+            if (isset($held[$townId])) {
+                return 0;
+            }
             return $origin[$townId] - ($departed[$townId] ?? 0);
         };
         $commit = static function (string $src, string $dst, int $quantity)
@@ -2419,6 +2560,10 @@ final class Bots
             return $moves;
         }
 
+        if (self::isForce($board)) {
+            self::monoForceReinforce($scenario, $board, $origin, $held, $raised, $available, $commit);
+            $army = self::monolithArmyTown($board) ?? $army;
+        }
         self::monolithWithdrawTheExposed($scenario, $board, $army, $available, $commit);
         if ($claims) {
             if ($chooser !== null) {

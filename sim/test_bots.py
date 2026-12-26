@@ -911,7 +911,7 @@ def test_monoforce_holds_won_ground_the_bonus_still_covers():
     won_by(st, "b", Side.EMPIRE)
     seed(st, "b", 3)     # three at worst, against one troop and a bonus of 2
     assert all(src != "b" for src, _, _ in MonoForceEmpire().choose(st).moves)
-    seed(st, "b", 1)     # four at worst: now it could be lost
+    seed(st, "b", 6)     # nine at worst: more than building and marching can match
     plan = MonoForceEmpire().choose(st)
     assert any(src == "b" for src, _, _ in plan.moves)
 
@@ -1004,3 +1004,29 @@ def _mover(board):
         board.towns[dst].troops += quantity
         return True
     return commit
+
+
+def test_monoforce_makes_a_threatened_garrison_certain_rather_than_leave_it():
+    """2026-12-26, table 1026027: a person reinforced Draymoor and Kirn where this
+    bot walked out of both, and won 17-4."""
+    from pathlib import Path
+    from .replay import load
+    log = Path(__file__).resolve().parent.parent / "logs" / "1026027.json"
+    before = {d.round: d.before for d in load(log).decisions if d.side is Side.EMPIRE}
+    for round_number, town_id in ((2, "draymoor"), (3, "kirn")):
+        st = before[round_number]
+        bot = MonoForceEmpire()
+        assert st.towns[town_id].troops < bot.worst_case(st, st.towns[town_id])
+        plan = bot.choose(st)
+        apply_empire_turn(st, plan)
+        town = st.towns[town_id]
+        assert town.troops >= bot.worst_case(st, town)
+
+
+def test_monoforce_still_leaves_what_it_cannot_make_certain():
+    st = board(map=fan_map(supply=2, producers=()), counterforce=True)
+    st.towns["a"].troops = 2
+    st.towns["b"].troops = 1
+    seed(st, "b", 5)
+    plan = MonoForceEmpire(random.Random(0)).choose(st)
+    assert ("b", "a", 1) in plan.moves

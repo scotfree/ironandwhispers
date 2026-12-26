@@ -227,16 +227,23 @@ turn of its own rather than MonoLoc steered. Zombies play MonoForce and MistForc
 bots play legally but treat a won town as settled; the PHP Heuristic pair does too, where the
 simulator's fights for won towns. Checked three ways: `tests/test_counterforce.php` holds all four
 bots to the simulator's exact decisions, 150 whole PHP games (`tests/dump_log.php`) replayed step
-for step in `sim.replay`, and MonoForce v MistForce agrees between engines (21.2% PHP, 21.6%
-simulator, 6000 games each). After a deploy that adds options or statistics, reload both from the Studio's
+for step in `sim.replay`, and MonoForce v MistForce agrees between engines (59.7% PHP, 57.7%
+simulator). After a deploy that adds options or statistics, reload both from the Studio's
 Manage Game page. The rule itself: With `counterforce` on, a resolved town can be fought over
 again: either side may commit to it, the holder adds the town's supply to its presence, only a
 switch of hands scores, and a town never becomes unresolved again. With `final_settling` off, the
 end of the game resolves nothing, so only a claim made in play scores. The second came out of the
 first: a rebel GPT learned to stop claiming, run the deck out and collect every town in the
 end-of-game sweep, where nobody can answer. `MonoForceEmpire` and `MistForceInsurgency` are
-MonoLoc and Mist2 for these rules, and play as them with the rule off. Over 500 games with both
-switches changed and location value on, MonoForce takes 19-21% from MistForce.
+MonoLoc and Mist2 for these rules, and play as them with the rule off. 
+
+**MonoForce reinforces before it retreats** (2026-12-26). Table 1026027 is a person beating the
+rebel GPT 17-4 under Counterforce, where MonoForce took 2% of games. Rollouts from each of their
+positions put the win in two turns: a garrison facing more cards than troops was made certain by
+building and marching in, where every Empire bot withdrew. `MonoForceEmpire._reinforce` does that
+now: 58% against MistForce (was 20%), 94% against the `cf3` rebel GPT, 71% against Mist2. **Read
+every earlier "the rebels win" figure with this in mind**: MonoLoc and the rest still withdraw, so
+those were partly measurements of an Empire that gave up any town two cards were put in.
 
 **Two faults in the Empire bots, found because that GPT farmed them** (2026-12-25), fixed in both
 engines. GlobEmpire's build, which every later Empire bot inherits, treated a factory whose

@@ -1420,11 +1420,172 @@ class MonoForceEmpire(MonoLocEmpire):
     3. **Beating off a challenge** is worth a turn's resolution only when
        nothing pays and the town could fall next turn.
 
-    400 games against MistForce with the rule on: 34% under capture-only
-    scoring and 26% with location value, where MonoLoc takes 22% and 17%. A
-    retreat margin of 1 or 2 is much worse (9% and 1%), as it was for MonoLoc.
-    Closing the last open town only when ahead was tried and changed nothing.
+    4. **Reinforce before retreating** (2026-12-26, from table 1026027, where a
+       person beat the rebel GPT 17-4). A garrison its pile could beat is made
+       certain instead, whenever building and marching can do it this turn: its
+       own factory's build, then troops next door that can leave safely, then
+       troops raised next door and sent straight in. Only when none of that is
+       enough does it withdraw. It may leave the networks at most one troop
+       shorter of supply than they were (`OVERSUPPLY`), which the turn of grace
+       pays for. Before this the bot walked out of any town the rebels put
+       two cards in, factories included, and the GPT had learned exactly that.
+
+    Rule 4 is most of this bot. With location value and no final settling it
+    takes 56% from MistForce and 93% from the `cf3` rebel GPT, where without it
+    it took 19% and 2%. How far over supply it may go matters: with no limit it
+    starves 4-5 troops a game and falls to 29% against MistForce, with none
+    allowed it takes 60% there but only 20% from the GPT.
+
+    A retreat margin of 1 or 2 was much worse before rule 4, as for MonoLoc, and
+    closing the last open town only when ahead changed nothing.
     """
+
+    OVERSUPPLY = 1
+
+    def choose(self, state: GameState) -> EmpireTurn:
+        """GlobEmpire's turn, with builds the reinforcement already spent."""
+        if not state.scenario.counterforce:
+            return super().choose(state)
+        board = state.clone()
+        resolve = self._resolution(board)
+        if resolve is not None:
+            resolve_town(board, resolve, Side.EMPIRE)
+
+        standing = board.clone()
+        self._raised: dict[str, int] = {}     # already on `board`, unlike the rest
+        moves = self._moves(board)
+        produce = self._production(standing, board)
+        for town_id in self._raised:
+            produce.pop(town_id, None)
+        for town_id, count in produce.items():
+            board.towns[town_id].troops += count
+        produce.update(self._raised)
+        return EmpireTurn(produce=produce, moves=moves, resolve=resolve,
+                          disband=self._disband(board))
+
+    def _moves(self, board: GameState) -> list[tuple[str, str, int]]:
+        if not board.scenario.counterforce:
+            return super()._moves(board)
+        origin = {tid: t.troops for tid, t in board.towns.items()}
+        departed: dict[str, int] = {}
+        moves: list[tuple[str, str, int]] = []
+        held: set[str] = set()                # reinforced: nobody leaves it this turn
+
+        def available(town_id: str) -> int:
+            return 0 if town_id in held else origin[town_id] - departed.get(town_id, 0)
+
+        def commit(src: str, dst: str, quantity: int) -> bool:
+            if quantity <= 0 or quantity > available(src):
+                return False
+            board.towns[src].troops -= quantity
+            board.towns[dst].troops += quantity
+            departed[src] = departed.get(src, 0) + quantity
+            moves.append((src, dst, quantity))
+            return True
+
+        army = self._army_town(board)
+        if army is None:
+            return moves
+
+        self._reinforce(board, origin, held, available, commit)
+        army = self._army_town(board) or army
+        self._withdraw_the_exposed(board, army, available, commit)
+        self._claim(board, available, commit)
+        army = self._army_town(board) or army
+        army = self._march_the_army(board, army, available, commit)
+        self._gather(board, army, available, commit)
+        self._picket(board, army, available, commit)
+        return moves
+
+    def _reinforce(self, board, origin, held, available, commit) -> None:
+        """Make certain every threatened garrison that can be, cheapest first.
+
+        One at a time, re-deriving the options after each, since a troop sent to
+        one town is not there for the next.
+        """
+        while True:
+            best, best_key = None, None
+            for town in board.towns.values():
+                if town.troops <= 0 or town.id in held or self._safe_with(board, town.id, town.troops):
+                    continue
+                plan = self._relief(board, town, held, available)
+                if plan is None:
+                    continue
+                key = (sum(sent for _, sent, _ in plan), -town_production(board, town.id),
+                       -self.worst_case(board, town), town.id)
+                if best_key is None or key < best_key:
+                    best, best_key = (town.id, plan), key
+            if best is None:
+                return
+            target, plan = best
+            for source, sent, build in plan:
+                if build:
+                    self._raised[source] = build
+                    board.towns[source].troops += build
+                    origin[source] += build
+                if source != target:
+                    commit(source, target, sent)
+            held.add(target)
+
+    def _relief(self, board, town, held, available) -> list[tuple[str, int, int]] | None:
+        """How to make this town certain: (source, troops sent, built there), or None.
+
+        Standing troops first; raising them next door to send in only if those
+        are not enough or would leave the networks too short.
+        """
+        for raising in (False, True):
+            plan = self._gather_relief(board, town, held, available, raising)
+            if plan is None:
+                continue
+            after = board.clone()
+            for source, sent, build in plan:
+                after.towns[source].troops += build - sent
+                after.towns[town.id].troops += sent
+            if _overage(after) <= _overage(board) + self.OVERSUPPLY:
+                return plan
+        return None
+
+    def _gather_relief(self, board, town, held, available, raising: bool):
+        presence = board.scenario.unit.presence
+        need = -(-self.worst_case(board, town) // presence) - town.troops
+        plan = []
+
+        def capacity(town_id: str) -> int:
+            return 0 if town_id in self._raised else production_capacity(board, town_id)
+
+        built = capacity(town.id)
+        if built:
+            plan.append((town.id, 0, built))
+            need -= built
+
+        # What each neighbour could send without becoming unsafe itself, as it
+        # stands and, when allowed, with this turn's build added.
+        sources = []
+        for source_id in town.neighbors:
+            if source_id in held:
+                continue
+            source = board.towns[source_id]
+            keep = 0 if source.resolved else 1
+            options = []
+            for build in {0, capacity(source_id) if raising else 0}:
+                spare = 0
+                while (spare < available(source_id) + build - keep
+                       and self._safe_with(board, source_id, source.troops + build - spare - 1)):
+                    spare += 1
+                if spare:
+                    options.append((spare, build))
+            if options:
+                options.sort(key=lambda option: option[1])
+                sources.append((-max(options)[0], source_id, options))
+
+        for _, source_id, options in sorted(sources):
+            if need <= 0:
+                break
+            spare, build = next((o for o in options if o[0] >= need), max(options))
+            sent = min(spare, need)
+            plan.append((source_id, sent, build))
+            need -= sent
+        return plan if need <= 0 else None
 
     @staticmethod
     def worst_case(state: GameState, town) -> int:
