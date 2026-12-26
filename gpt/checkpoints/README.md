@@ -3,7 +3,7 @@
 `gpt/runs/` is gitignored, so the final models of the runs worth keeping are copied here as
 `<run>-<side>.json`: weights, optimizer state, the scenario overrides they were trained under and
 their last evaluation. Any of them can be passed to `gpt.selfplay` as `--rebel` or `--empire`
-(with `--empire-arch t3`; every Empire here is a T3). What BGA runs is `gpt/weights/`; its
+(with `--empire-arch t3`; every Empire here is a T3, `cf4*` being `t3fit`). What BGA runs is `gpt/weights/`; its
 `*_counterforce.json` are `cf3` from here, exported with `gpt.export_weights`.
 
 | run | rules | what it was |
@@ -16,6 +16,7 @@ their last evaluation. Any of them can be passed to `gpt.selfplay` as `--rebel` 
 | `cf2` | Counterforce, `final_settling` off | self-play, rebel from `cf-clone`, Empire from `cf1`. The rebel learned to keep the game going while the Empire bots starved themselves |
 | `cf3` | Counterforce, `final_settling` off | self-play against the fixed bots, rebel from `cf-clone` again, Empire from `cf2`. The rebel beats MonoLoc and MonoForce by 5 to 8 points: mostly on ground held against MonoLoc, mostly on starvation against MonoForce; the Empire closes most of the gap to it but is no better against rebels it did not train with |
 | `cf4-clone` | Counterforce, `final_settling` off | Empire copied from the MonoForce that reinforces (2026-12-26), before any self-play. Width 16, and it plays as `--empire-arch t3fit`: factories build only what supply can feed |
+| `cf4` | Counterforce, `final_settling` off | self-play, 7,434 steps, rebel from `cf3`, Empire from `cf4-clone` (`--empire-arch t3fit`). Over 300 games the Empire beats MistForce 71%, Mist2 80%, the `cf3` rebel 94% and the `cf4` rebel 72%, all of which it trained against (`cf4` started from `cf3`); the heuristic rebels, 97%, are the only opponent it had not met; the rebel beats MonoLoc 9 points a game and the reinforcing MonoForce by 1.5. Not on BGA |
 
 The Counterforce models have a larger vocabulary (they see who holds a resolved town), so they do
 not load under the ordinary rules, nor the others under Counterforce. `cf1` and `cf2` were trained

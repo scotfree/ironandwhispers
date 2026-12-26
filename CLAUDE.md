@@ -252,6 +252,13 @@ over a model's first 400 steps ever, so a resumed Empire trained both Counterfor
 `t3fit` is the Empire GPT with `fitting_builds`; the shipped `cf3` weights are plain `t3`, and
 exporting a `t3fit` model needs that rule ported to `Gpt::empireTurn` first.
 
+**`cf4` is the first Empire GPT to beat the best bots at Counterforce** (2026-12-26): 71% against
+MistForce and 72% against its own training partner, from a clone of the reinforcing MonoForce that
+managed 15% and 1%. It makes a threatened garrison certain in 40-57% of its chances where `cf3` did
+in 2-6%. The rebel GPT adapted as well, 60% against that MonoForce, by holding ground and
+starvation rather than battle. So with both sides trained the Empire is ahead by about 1.5 points,
+the reverse of `cf3`. The models are in `gpt/checkpoints/`; BGA still runs `cf3`.
+
 **Two faults in the Empire bots, found because that GPT farmed them** (2026-12-25), fixed in both
 engines. GlobEmpire's build, which every later Empire bot inherits, treated a factory whose
 garrison had left as a network of its own, when the new troop joins whatever army stands next
