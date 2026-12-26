@@ -225,3 +225,13 @@ def test_claiming_documents_fit_the_block_and_line_up_with_turns():
             assert len(doc["prompt"]) + len(doc["steps"]) - 1 <= vocab.block_size
             claims = len(doc["steps"]) - 2
             assert claims <= MAX_CLAIMS
+
+
+def test_the_exploration_bonus_is_counted_from_the_start_of_the_run():
+    """A resumed side used to be past its 400 steps already, and got none."""
+    from types import SimpleNamespace
+    from .selfplay import exploration
+    args = SimpleNamespace(entropy=0.02, entropy_floor=0.003, entropy_until=0.5)
+    assert exploration(args, 0.0) == 0.02
+    assert abs(exploration(args, 0.25) - 0.0115) < 1e-12
+    assert exploration(args, 0.5) == exploration(args, 1.0) == 0.003

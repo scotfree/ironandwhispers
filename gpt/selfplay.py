@@ -105,6 +105,12 @@ def _t3_make_policy(config, vocab, rng, greedy, record):
     return policy, policy
 
 
+def _t3fit_make_policy(config, vocab, rng, greedy, record):
+    policy = GptEmpireT3Policy(config=config, vocab=vocab, rng=rng, greedy=greedy, record=record,
+                               fit_builds=True)
+    return policy, policy
+
+
 ARCHS = {
     # The original design: the GPT steers MonoLoc's resolution, claims and army
     # (`empire_policy.py`). `--empire-arch old`, and the default throughout, so
@@ -122,6 +128,13 @@ ARCHS = {
         vocabulary=lambda scenario, model: empire_t3_vocabulary(scenario),
         new_config=empire_t3_config,
         make_policy=_t3_make_policy,
+        default_model=lambda args: dict(n_embd=args.empire_n_embd, n_head=2, n_layer=1, seed=0),
+    ),
+    # T3 with `fitting_builds`: factories stop building troops nobody can feed.
+    "t3fit": EmpireArch(
+        vocabulary=lambda scenario, model: empire_t3_vocabulary(scenario),
+        new_config=empire_t3_config,
+        make_policy=_t3fit_make_policy,
         default_model=lambda args: dict(n_embd=args.empire_n_embd, n_head=2, n_layer=1, seed=0),
     ),
 }
@@ -250,6 +263,21 @@ def teacher_task(job: tuple) -> list[dict]:
 
 # -- the driver ---------------------------------------------------------------
 
+def exploration(args, progress: float) -> float:
+    """The entropy bonus, `progress` of the way through this run (0 to 1).
+
+    Counted from the start of *this* run, fading to `--entropy-floor` by
+    `--entropy-until`. It used to fade over the first 400 steps of a model's
+    whole life, a figure copied from the first short experiments, so a side
+    resumed from an earlier run never explored at all: both Counterforce runs
+    trained the Empire with no bonus, and it never found that a threatened
+    garrison can be reinforced (2026-12-26). The floor is there because the
+    opponent keeps changing until the end.
+    """
+    fade = max(0.0, 1 - progress / args.entropy_until) if args.entropy_until > 0 else 0.0
+    return args.entropy_floor + (args.entropy - args.entropy_floor) * fade
+
+
 class Side_:
     """One learner: weights, optimizer, baseline, snapshots."""
 
@@ -267,12 +295,12 @@ class Side_:
         self.initial = self.weights.copy()
         self.snapshots = [self.weights.copy()]
 
-    def update(self, episodes, args) -> bool:
+    def update(self, episodes, args, progress: float = 0.0) -> bool:
         episodes = [e for e in episodes if any(d["steps"] for d in e["documents"])]
         if not episodes:
             return False
         self.rl["step"] += 1
-        beta = args.entropy * max(0.0, 1 - self.rl["step"] / max(1, args.entropy_steps))
+        beta = exploration(args, progress)
         KN.zero_grads(self.config)
         KN.set_weights(self.config, self.weights)
         loss, returns = reinforce_loss(self.config, episodes, self.rl["baseline"], self.rl["scale"],
@@ -290,6 +318,8 @@ class Side_:
         record = {"side": self.name, "model": model, "scenario": args.scenario,
                   "overrides": args.overrides, "weights": self.weights.tolist(),
                   "adam": self.adam.state(), "rl": dict(self.rl)}
+        if self.name == "empire":
+            record["arch"] = args.empire_arch
         if evaluation is not None:
             record["eval"] = evaluation
         path.write_text(json.dumps(record))
@@ -354,7 +384,8 @@ def main() -> None:
                         help="the Empire's starting checkpoint (resumed); default: clone MonoLoc")
     parser.add_argument("--empire-arch", choices=sorted(ARCHS), default="old",
                         help="old: steered MonoLoc (empire_policy.py). t3: GPT Empire-T3, every "
-                             "decision the model's own (empire_t3_policy.py)")
+                             "decision the model's own (empire_t3_policy.py). t3fit: t3, building "
+                             "only what supply can feed")
     parser.add_argument("--no-claims", dest="claims", action="store_false",
                         help="old arch only: steer only the resolution and the army (sp30's Empire)")
     parser.add_argument("--empire-n-embd", type=int, default=8, help="width of a newly cloned Empire")
@@ -370,7 +401,9 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=0.0008)
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument("--entropy", type=float, default=0.02)
-    parser.add_argument("--entropy-steps", type=int, default=400)
+    parser.add_argument("--entropy-until", type=float, default=0.5,
+                        help="share of this run over which the entropy bonus fades to its floor")
+    parser.add_argument("--entropy-floor", type=float, default=0.003)
     parser.add_argument("--snapshot-minutes", type=float, default=5.0)
     parser.add_argument("--eval-minutes", type=float, default=5.0)
     parser.add_argument("--eval-games", type=int, default=200)
@@ -484,8 +517,9 @@ def main() -> None:
             t0 = time.time()
             games = [g for chunk in pool.map(play_task, jobs) for g in chunk]
             t1 = time.time()
-            rebel.update([g["rebel"] for g in games if "rebel" in g], args)
-            empire.update([g["empire"] for g in games if "empire" in g], args)
+            progress = (time.time() - started) / (args.minutes * 60)
+            rebel.update([g["rebel"] for g in games if "rebel" in g], args, progress)
+            empire.update([g["empire"] for g in games if "empire" in g], args, progress)
             timing["play"] += t1 - t0
             timing["update"] += time.time() - t1
 

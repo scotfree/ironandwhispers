@@ -243,7 +243,14 @@ positions put the win in two turns: a garrison facing more cards than troops was
 building and marching in, where every Empire bot withdrew. `MonoForceEmpire._reinforce` does that
 now: 58% against MistForce (was 20%), 94% against the `cf3` rebel GPT, 71% against Mist2. **Read
 every earlier "the rebels win" figure with this in mind**: MonoLoc and the rest still withdraw, so
-those were partly measurements of an Empire that gave up any town two cards were put in.
+those were partly measurements of an Empire that gave up any town two cards were put in. It is not a balance finding
+yet: after 73 steps of self-play the rebel GPT had gone from 6 points behind this MonoForce to 2.6
+ahead, so the old one's 94% was the GPT never having met the rule.
+
+**Self-play's exploration bonus counts from the start of each run** (2026-12-26). It used to fade
+over a model's first 400 steps ever, so a resumed Empire trained both Counterforce runs with none.
+`t3fit` is the Empire GPT with `fitting_builds`; the shipped `cf3` weights are plain `t3`, and
+exporting a `t3fit` model needs that rule ported to `Gpt::empireTurn` first.
 
 **Two faults in the Empire bots, found because that GPT farmed them** (2026-12-25), fixed in both
 engines. GlobEmpire's build, which every later Empire bot inherits, treated a factory whose

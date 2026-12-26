@@ -21,7 +21,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from sim.engine import EmpireTurn, GameState, Side, production_capacity, production_sites, resolve_town
+from sim.bots import GlobEmpire
+from sim.engine import (EmpireTurn, GameState, Side, ceiling, component_of, production_capacity,
+                        production_sites, resolve_town, troops_in)
 
 from . import karpathy_numpy as KN
 from .empire_t3_encoding import MOVE_SLOTS, Vocabulary, vocabulary
@@ -44,6 +46,47 @@ def new_config(scenario, n_embd: int = 8, n_head: int = 2, n_layer: int = 1,
     return config
 
 
+def fitting_builds(standing: GameState, moves) -> dict[str, int]:
+    """Which factories build, once the marches are chosen: MonoForce's judgement.
+
+    A factory builds if the marches need the troop, if the network it would
+    join can feed it after the march, or if it is what keeps the factory itself
+    from being taken. Building to capacity everywhere, the rule before
+    2026-12-26, starved 5-12 troops a game once the model stopped scattering.
+    """
+    after = standing.clone()
+    leaving: dict[str, int] = {}
+    for src, dst, n in moves:
+        leaving[src] = leaving.get(src, 0) + n
+        after.towns[src].troops -= n
+        after.towns[dst].troops += n
+    sites = production_sites(standing)
+    produce: dict[str, int] = {}
+    for tid in sites:
+        if leaving.get(tid, 0) > standing.towns[tid].troops:      # the new troop marches
+            produce[tid] = production_capacity(standing, tid)
+            after.towns[tid].troops += produce[tid]
+
+    presence = standing.scenario.unit.presence
+    for tid in sites:
+        if tid in produce:
+            continue
+        town = after.towns[tid]
+        count, garrison = production_capacity(standing, tid), town.troops
+        worst = GlobEmpire.worst_case(after, town)
+        if town.resolved and town.winner is Side.EMPIRE:
+            worst -= standing.scenario.town_supply[tid]
+        if (garrison + count) * presence < worst:
+            continue                           # still beaten: a troop for nothing
+        town.troops = max(garrison, 1)
+        network = component_of(after, tid)
+        town.troops = garrison
+        if garrison * presence < worst or ceiling(after, network) - troops_in(after, network) >= count:
+            produce[tid] = count
+            town.troops += count
+    return produce
+
+
 def masked_probs(logits: np.ndarray, legal: list[int]) -> np.ndarray:
     return KN.softmax(logits[legal])
 
@@ -57,6 +100,8 @@ class GptEmpireT3Policy:
     rng: random.Random = field(default_factory=random.Random)
     greedy: bool = False
     record: bool = False
+    # How factories build: to capacity everywhere, or `fitting_builds`.
+    fit_builds: bool = False
     documents: list = field(default_factory=list)
 
     @classmethod
@@ -100,6 +145,7 @@ class GptEmpireT3Policy:
             resolve_town(board, resolve, Side.EMPIRE)
 
         # 2. build to capacity everywhere legal — not a decision, not a token
+        standing = board.clone()
         produce = {tid: production_capacity(board, tid) for tid in production_sites(board)}
         for tid, count in produce.items():
             board.towns[tid].troops += count
@@ -123,6 +169,9 @@ class GptEmpireT3Policy:
             if from_town is not None and to_town is not None:
                 moves.append((from_town, to_town, 1))
                 remaining[from_town] -= 1
+
+        if self.fit_builds:
+            produce = fitting_builds(standing, moves)
 
         if self.record:
             self.documents.append({"prompt": prompt, "steps": steps})
