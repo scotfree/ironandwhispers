@@ -247,6 +247,22 @@ those were partly measurements of an Empire that gave up any town two cards were
 yet: after 73 steps of self-play the rebel GPT had gone from 6 points behind this MonoForce to 2.6
 ahead, so the old one's 94% was the GPT never having met the rule.
 
+**MistForce bluffs a level garrison** (2026-12-26). Under Counterforce its decoy goes on the biggest
+unresolved garrison whose worst case equals its troops, so the garrison looks beaten: 46% to about 74%
+against the reinforcing MonoForce (so its 58% above is history) and 32% to 45% against the `cf4`
+Empire. It works because every Empire bot counts a face-down card as real; a person may not. Threatening two
+garrisons at once, the split, was measured first and is worth nothing. Both engines, in the parity fixture.
+
+**`cf5` is the first two-layer rebel GPT, and it does not know the map** (2026-12-26). Width 16, 10,080
+weights, and the `pair` encoding (`PairVocabulary` in `gpt/encoding.py`): two tokens a location, with exact counts to 6
+then 7+, and how strong the pile *looks* to the Empire. After one hour from a copy of MistForce it beats
+the `cf4` Empire 56% where the copy managed 14%; its best snapshot, `cf5-rebel-best`, 66%, and 65%
+against MonoForce where `cf4`'s rebel has 82%. Nothing tells it which locations touch, and its choices respond to a
+troop next door no more than shuffled maps would give; the Empire GPT's do. So "it will work out nearby
+troops for itself" is unproven. On BGA it would need the encoding ported to `Gpt::rebelTurn`; the
+forward pass is about 13 ms a turn in PHP. **`notebooks/gpt_inside.ipynb`** draws the weights, token
+meanings, map test, attention and habits through that run; edit the `.md` and re-execute.
+
 **Self-play's exploration bonus counts from the start of each run** (2026-12-26). It used to fade
 over a model's first 400 steps ever, so a resumed Empire trained both Counterforce runs with none.
 `t3fit` is the Empire GPT with `fitting_builds`; the shipped `cf3` weights are plain `t3`, and

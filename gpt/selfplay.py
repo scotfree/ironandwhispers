@@ -37,6 +37,7 @@ its margin against Mist2. Every margin printed is **rebels minus Empire**, for
 both sides, so a falling number is the Empire doing better.
 
 Everything goes to `runs/<name>/`: `log.jsonl`, `{rebel,empire}_{best,latest,final}.json`,
+`history.npz` (both sides' weights at the start, at every snapshot and at the end),
 and `empire/clone.json` if the Empire was cloned here.
 """
 
@@ -486,6 +487,16 @@ def main() -> None:
             rebel.save(out_dir / f"rebel_{tag}.json", args, rebel_model, summary)
             empire.save(out_dir / f"empire_{tag}.json", args, empire_model, summary)
 
+        history = {"step": [], "minutes": [], "rebel": [], "empire": []}
+
+        def remember(step: int) -> None:
+            """The weights over time, for looking at how they changed (`gpt/inside.py`)."""
+            history["step"].append(step)
+            history["minutes"].append((time.time() - started) / 60)
+            history["rebel"].append(rebel.weights.astype(np.float32))
+            history["empire"].append(empire.weights.astype(np.float32))
+            np.savez_compressed(out_dir / "history.npz", **{k: np.array(v) for k, v in history.items()})
+
         def measure(step: int, tag: str | None = None) -> dict:
             lookup = {"R": rebel.weights, "R0": rebel.initial,
                       "E": empire.weights, "E0": empire.initial}
@@ -502,6 +513,7 @@ def main() -> None:
             return summary
 
         measure(0, "initial")
+        remember(0)
         rng = random.Random(0)
         deadline = time.time() + args.minutes * 60
         next_snapshot = time.time() + args.snapshot_minutes * 60
@@ -542,6 +554,7 @@ def main() -> None:
                 rebel.snapshots.append(rebel.weights.copy())
                 empire.snapshots.append(empire.weights.copy())
                 next_snapshot += args.snapshot_minutes * 60
+                remember(step)
                 print(f"  snapshot {len(rebel.snapshots) - 1} at step {step}", flush=True)
 
             if time.time() >= next_eval:
@@ -551,6 +564,7 @@ def main() -> None:
 
         summary = measure(step, "final")
         checkpoint("final", summary)
+        remember(step)
 
     log.write(phase="done", minutes=round((time.time() - started) / 60, 2), steps=step)
     print(f"[{args.name}] done: {step} steps in {(time.time() - started) / 60:.1f} min -> {out_dir}",

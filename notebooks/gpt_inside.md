@@ -1,0 +1,573 @@
+---
+jupytext:
+  formats: ipynb,md:myst
+  text_representation:
+    extension: .md
+    format_name: myst
+    format_version: 0.13
+kernelspec:
+  display_name: Python 3
+  language: python
+  name: python3
+---
+
+# Inside the two GPTs
+
+`gpt_selfplay.ipynb` explains the encoding and runs the training. This one opens up what came out:
+the weight matrices, the attention, and what each number on the board has come to mean, followed
+through the `cf5` run, in which the Rebel GPT and the Empire GPT trained against each other for an
+hour under Counterforce.
+
+Everything here reads files saved by that run, so the notebook takes a minute or two and trains nothing.
+Purple is the Empire and green the Rebels throughout.
+
+**What it shows, in short**
+
+* An hour of self-play took the Rebel GPT from winning 14% against the previous Empire GPT to 56%, and
+  66% at its best. It did that by moving its weights only 4 to 8%.
+* Both models have worked out for themselves that troop counts are a scale, not just names.
+* The Empire GPT knows something of which locations touch. The Rebel GPT shows no sign of it.
+* The attention hardly moved. What changed is what the models do with what they look at.
+
+```{code-cell} ipython3
+import os, pathlib, random, sys, warnings
+
+root = pathlib.Path.cwd()
+while not (root / "sim").is_dir():
+    if root == root.parent:
+        raise RuntimeError("open this notebook from inside the ironandwhispers repository")
+    root = root.parent
+os.chdir(root); sys.path.insert(0, str(root))
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sim.config import load_scenario
+from sim.bots import EMPIRE_BOTS, INSURGENCY_BOTS, GlobEmpire
+from sim.engine import Side, new_game
+from gpt import draw, inside, karpathy_numpy as KN
+from gpt.encoding import vocabulary as rebel_vocabulary
+from gpt.policy import new_config as rebel_config, load_checkpoint
+from gpt.empire_t3_encoding import vocabulary as empire_vocabulary
+from gpt.empire_t3_policy import GptEmpireT3Policy, new_config as empire_config
+from gpt.policy import GptPolicy
+
+SC = load_scenario("baseline", location_value=True, counterforce=True, final_settling=False)
+SAVED = root / "gpt" / "checkpoints"
+H = inside.load_history(SAVED / "cf5-history.npz")
+EVALS = inside.evaluations(SAVED / "cf5-log.jsonl")
+NAMES = [t.label for t in SC.map.towns]
+IDS = [t.id for t in SC.map.towns]
+
+class Model:
+    """One side: its architecture, its vocabulary, and its weights at each saved moment."""
+    def __init__(self, side, colour, config, vocab, prompt_of):
+        self.side, self.colour, self.config, self.vocab, self.prompt_of = side, colour, config, vocab, prompt_of
+        self.random = inside.weights_of(config, KN.get_weights(config))
+        self.copy = inside.weights_of(config, H[f"{side}_copy"])
+        self.over = [inside.weights_of(config, w) for w in H[side]]
+        self.start, self.now = self.over[0], self.over[-1]
+
+def model(side):
+    m = load_checkpoint(SAVED / f"cf5-{side}.json")["model"]
+    if side == "rebel":
+        v = rebel_vocabulary(SC, m["encoding"])
+        return Model(side, draw.REBELS, rebel_config(SC, **m), v, lambda s: v.prompt(s, SC.hand_size))
+    v = empire_vocabulary(SC)
+    return Model(side, draw.EMPIRE, empire_config(SC, **m), v, v.prompt)
+
+REBEL, EMPIRE = model("rebel"), model("empire")
+MINUTES = H["minutes"]
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "font.size": 9,
+                     "axes.titlesize": 10, "figure.dpi": 110})
+for m in (REBEL, EMPIRE):
+    c = m.config
+    print(f"{m.side:7} {c['n_layer']} layer(s), {c['n_head']} heads, width {c['n_embd']}, "
+          f"{c['vocab_size']} tokens, {len(H[m.side][0]):,} weights, {len(MINUTES)} saved moments")
+```
+
+## 1. How the run went
+
+Every margin is Rebels minus Empire, so up is good for the Rebels and down for the Empire. The left
+panel is the two against each other, which cannot say *who* improved. The other two can: there the
+opponent never changes.
+
+```{code-cell} ipython3
+def series(key):
+    return ([r["minutes"] for r in EVALS], [r[key]["margin"] for r in EVALS], [r[key]["se"] for r in EVALS])
+
+panels = [("The two GPTs, as they train", [("R vs E", "", "#444444")]),
+          ("The Rebel GPT against fixed Empire bots", [("R vs monoforce", "MonoForce", draw.REBELS), ("R vs monoloc", "MonoLoc", "#8fbfa3")]),
+          ("The Empire GPT against fixed Rebels", [("mistforce vs E", "MistForce", draw.EMPIRE), ("R0 vs E", "the Rebel GPT as it started", "#b79fd3")])]
+fig, axes = plt.subplots(1, 3, figsize=(14, 3.6), sharey=True)
+for ax, (title, lines) in zip(axes, panels):
+    for key, label, colour in lines:
+        x, y, e = series(key)
+        ax.fill_between(x, np.array(y) - 2 * np.array(e), np.array(y) + 2 * np.array(e), color=colour, alpha=0.15, lw=0)
+        ax.plot(x, y, color=colour, lw=2, label=label)
+    ax.axhline(0, color="#999", lw=0.8); ax.set_title(title); ax.set_xlabel("minutes of training")
+    if len(lines) > 1: ax.legend(fontsize=8, frameon=False)
+axes[0].set_ylabel("Rebels ahead by (points)")
+plt.tight_layout(); plt.show()
+```
+
+The bands are two standard errors, from 200 games a point.
+
+The Rebels closed a five-point gap in twenty minutes, and after that the two stayed about level. Against
+MonoForce, which it also trained against, the Rebel GPT peaked at 52 minutes and then fell back, so the
+best version is the one saved there (`cf5-rebel-best.json`), not the last. The Empire GPT did not improve
+against MistForce. It mostly learned to deal with this one opponent.
+
+## 2. The weights themselves
+
+This is the whole of each model. A row of `wte` is what one token means; a row of `wpe` is what one
+place in the sequence means, which is how a location is identified. `attn_w*` decide what looks at
+what, `mlp_fc*` work on the result, and each row of `lm_head` is the pattern that votes for one token.
+Blue is negative and red positive.
+
+First the Rebel GPT at three moments: random, after copying MistForce, and after the hour of self-play.
+The last row is the difference between the two before it, on a scale of its own because it is much smaller.
+
+```{code-cell} ipython3
+def weight_pictures(m, stages, names=None):
+    names = names or [n for n in m.now if n not in ("wte", "lm_head")]
+    fig, axes = plt.subplots(len(stages), len(names), figsize=(1.75 * len(names), 2.1 * len(stages)), squeeze=False)
+    for r, (label, weights) in enumerate(stages):
+        for c, name in enumerate(names):
+            shown = [w for l, w in stages if not l.startswith("change")] if not label.startswith("change") else [weights]
+            top = np.abs(np.concatenate([w[name].ravel() for w in shown])).max() * 0.7
+            ax = axes[r, c]
+            ax.imshow(weights[name], cmap="RdBu_r", vmin=-top, vmax=top, aspect="auto", interpolation="nearest")
+            ax.set_xticks([]); ax.set_yticks([])
+            for s in ax.spines.values(): s.set_visible(False)
+            if r == 0: ax.set_title(name.replace("layer0.", "layer 1\n").replace("layer1.", "layer 2\n"), fontsize=8)
+        axes[r, 0].set_ylabel(label)
+    plt.tight_layout(); plt.show()
+
+def change(m): return {n: m.now[n] - m.start[n] for n in m.now}
+
+weight_pictures(REBEL, [("random", REBEL.random), ("copied", REBEL.copy), ("trained", REBEL.now), ("change", change(REBEL))])
+```
+
+```{code-cell} ipython3
+weight_pictures(EMPIRE, [("random", EMPIRE.random), ("copied", EMPIRE.copy), ("start of run", EMPIRE.start), ("trained", EMPIRE.now), ("change", change(EMPIRE))])
+```
+
+Copying a bot makes the weights several times larger. Self-play then changes them so little that the
+copied and trained rows look the same by eye. Here is that change as a number: how far each matrix has moved
+from where the run started, as a share of its own size.
+
+```{code-cell} ipython3
+def movement(m):
+    return {name: [np.linalg.norm(w[name] - m.start[name]) / np.linalg.norm(m.start[name]) for w in m.over]
+            for name in m.now}
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 4.4))
+for ax, m in zip(axes, (REBEL, EMPIRE)):
+    moved = movement(m); names = sorted(moved, key=lambda n: -moved[n][-1])
+    grid = np.array([moved[n] for n in names]) * 100
+    im = ax.imshow(grid, aspect="auto", cmap="Greens" if m is REBEL else "Purples", vmin=0)
+    ax.set_yticks(range(len(names)), names, fontsize=8); ax.set_xticks(range(len(MINUTES)), [f"{x:.0f}" for x in MINUTES], fontsize=7)
+    ax.set_title(f"{m.side.title()} GPT: how far each matrix has moved (%)"); ax.set_xlabel("minutes")
+    for i, n in enumerate(names): ax.text(len(MINUTES) - 1, i, f"{grid[i, -1]:.0f}", ha="center", va="center", fontsize=7,
+                                          color="white" if grid[i, -1] > grid.max() * 0.6 else "#222")
+plt.tight_layout(); plt.show()
+```
+
+The most movement is in the matrices that ask the questions (`attn_wq`) and cast the final votes
+(`lm_head`). The meanings of the tokens (`wte`) and places (`wpe`) moved least: the models kept their picture
+of the board and changed what they do about it.
+
+## 3. What a token has come to mean
+
+Nothing tells the model that 5 troops is more than 4: `troops 4` and `troops 5` start as two unrelated
+rows of random numbers. If it has learned that troops are a quantity, neighbouring counts will have
+similar rows. Each square compares two tokens by the angle between their rows: red is alike, blue opposite.
+
+```{code-cell} ipython3
+def alike(rows):
+    unit = rows / np.linalg.norm(rows, axis=1, keepdims=True)
+    return unit @ unit.T
+
+def rebel_groups(w):
+    v, b = REBEL.vocab, REBEL.vocab.COUNT_BINS
+    seen = w["wte"][v.seen_base:v.seen_base + b * b].reshape(b, b, -1)
+    return {"troops standing there": seen[:, :5].mean(1), "how strong the pile looks": seen[:4].mean(0),
+            "real presence, unresolved": w["wte"][:b]}
+
+def compare_groups(stages, groups, labels):
+    keys = list(groups(stages[0][1]))
+    fig, axes = plt.subplots(len(stages), len(keys), figsize=(3.0 * len(keys), 2.7 * len(stages)), squeeze=False)
+    for r, (stage, w) in enumerate(stages):
+        for c, key in enumerate(keys):
+            ax = axes[r, c]; rows = groups(w)[key]
+            im = ax.imshow(alike(rows - rows.mean(0)), cmap="RdBu_r", vmin=-1, vmax=1)
+            t = labels[:len(rows) - 1] + [labels[len(rows) - 1] + "+"]
+            ax.set_xticks(range(len(rows)), t); ax.set_yticks(range(len(rows)), t)
+            if r == 0: ax.set_title(key)
+        axes[r, 0].set_ylabel(stage)
+    fig.colorbar(im, ax=axes, shrink=0.6, label="similarity"); plt.show()
+
+digits = [str(i) for i in range(8)]
+compare_groups([("random", REBEL.random), ("trained", REBEL.now)], rebel_groups, digits)
+```
+
+A red band along the diagonal that fades with distance is a number line. Troops and real presence have
+one: small counts resemble each other, large counts resemble each other, and the two groups are opposites.
+How strong a pile *looks* is much less clear, and it is the newest input. The counts are averaged over the
+other half of their token.
+
+The Empire GPT packs a location into one token, (who holds it, what the cards could be worth, troops).
+
+```{code-cell} ipython3
+def empire_groups(w):
+    t = w["wte"][:3 * 6 * 4].reshape(3, 6, 4, -1)
+    return {"troops standing there": t[0].mean(0), "what the cards could be worth": t[0].mean(1)}
+
+compare_groups([("random", EMPIRE.random), ("trained", EMPIRE.now)], empire_groups, digits)
+```
+
+The same tokens as points: the two directions in which the rows differ most.
+
+```{code-cell} ipython3
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+def plane(rows):
+    c = rows - rows.mean(0); _, s, vt = np.linalg.svd(c, full_matrices=False)
+    return c @ vt[:2].T, (s[:2] ** 2).sum() / (s ** 2).sum()
+
+for ax, m, groups, key, cmap in ((axes[0], REBEL, rebel_groups, "troops standing there", "Greens"), (axes[1], EMPIRE, empire_groups, "what the cards could be worth", "Purples")):
+    rows = groups(m.now)[key]
+    xy, share = plane(rows)
+    ax.plot(*xy.T, color="#bbbbbb", lw=1, zorder=1)
+    ax.scatter(*xy.T, c=np.linspace(0.35, 1, len(xy)), cmap=cmap, vmin=0, vmax=1, s=170, zorder=2, edgecolor="white")
+    for i, (x, y) in enumerate(xy): ax.annotate(digits[i] + ("+" if i == len(xy) - 1 else ""), (x, y), xytext=(9, 7), textcoords="offset points")
+    ax.set_title(f"{m.side.title()} GPT: {key}\n({share:.0%} of the variation shown)"); ax.set_xticks([]); ax.set_yticks([])
+plt.tight_layout(); plt.show()
+```
+
+From 1 upward the Rebel GPT's troop counts run in order along a line, with an empty location a long way
+off: whether anyone is there matters more to it than how many. The Empire GPT's curve is in order too.
+
+## 4. Has it learned the map?
+
+Neither model is told which locations touch. To find out what it worked out, add one troop at a
+location, leave the rest of the board alone, and see how much its choice shifts at every location.
+Over many real positions that gives a 12 by 12 table: the row is where the troop was added, the
+column the location whose chance of being chosen moved. Squares that are truly next door are outlined,
+and the diagonal is the location itself.
+
+For the Rebels the choice is where the first card goes; for the Empire, where the first troop marches from.
+
+```{code-cell} ipython3
+def play_pair(rebel_w, empire_w, games=40, seed=0):
+    KN.set_weights(REBEL.config, rebel_w); KN.set_weights(EMPIRE.config, empire_w)
+    r = GptPolicy(config=REBEL.config, vocab=REBEL.vocab, hand_size=SC.hand_size, greedy=True)
+    e = GptEmpireT3Policy(config=EMPIRE.config, vocab=EMPIRE.vocab, greedy=True, fit_builds=True)
+    return inside.positions(SC, e, r, games, seed)
+
+BOARDS = play_pair(H["rebel"][-1], H["empire"][-1])
+NEAR = inside.adjacency(SC)
+sample = {s: random.Random(1).sample(BOARDS[s], 100) for s in BOARDS}
+print({k: len(v) for k, v in BOARDS.items()}, "positions from 40 games of the final pair")
+
+def first_choice(m, w):
+    """The chance of each location at the first placement or march, having declined to resolve."""
+    v = m.vocab; actions = [v.action_id(t) for t in IDS]
+    decline = v.skip if m is REBEL else v.none
+    return lambda s: KN.softmax(inside.trace(m.config, w, m.prompt_of(s) + [decline])["logits"][-1, actions])
+
+def moved_choice(m, w): return inside.influence(first_choice(m, w), IDS, sample[m.side])
+
+def bot_choice(m):
+    """The hand-written teachers, measured the same way: the cards or marching troops at each location."""
+    bot = INSURGENCY_BOTS["mistforce"](random.Random(0)) if m is REBEL else EMPIRE_BOTS["monoforce"](random.Random(0))
+    def choice(s):
+        turn = bot.choose(s); out = np.zeros(len(IDS))
+        if m is REBEL:
+            for t, ix in turn.placements.items(): out[IDS.index(t)] += len(ix)
+        else:
+            for src, _, n in turn.moves: out[IDS.index(src)] += n
+        return out
+    return choice
+
+BOT = {m.side: inside.influence(bot_choice(m), IDS, sample[m.side]) for m in (REBEL, EMPIRE)}
+fig, axes = plt.subplots(2, 3, figsize=(13, 9))
+for row, m, bot in zip(axes, (REBEL, EMPIRE), ("MistForce", "MonoForce")):
+    for ax, (label, g) in zip(row, [(f"{bot}, the bot it copied", BOT[m.side]), (f"{m.side.title()} GPT, copied", moved_choice(m, m.copy)),
+                                    (f"{m.side.title()} GPT, trained", moved_choice(m, m.now))]):
+        ax.imshow(g, cmap="Greens" if m is REBEL else "Purples", vmin=0, vmax=np.percentile(g, 98))
+        for i, j in zip(*np.nonzero(NEAR)): ax.add_patch(plt.Rectangle((j - .5, i - .5), 1, 1, fill=False, ec="#333", lw=0.9))
+        ax.set_xticks(range(12), NAMES, rotation=90, fontsize=7); ax.set_yticks(range(12), NAMES, fontsize=7)
+        ax.set_title(f"{label}\nneighbours shift {inside.near_over_far(g, NEAR):.2f}x as much as others", fontsize=9)
+    row[0].set_ylabel("a troop added at")
+plt.tight_layout(); plt.show()
+```
+
+A model that has learned the roads has darker outlined squares than plain ones, and a number well above 1.
+Dark *columns* mean something else: a location whose score is sensitive to troops anywhere at all. Those
+can push the number above 1 by luck, so each is compared below with the same table scored on maps whose names have
+been shuffled.
+
+```{code-cell} ipython3
+def shuffled_maps(g, n=2000):
+    """The same table scored against maps with the location names shuffled: what no knowledge would give."""
+    rng = np.random.default_rng(0); order = [rng.permutation(12) for _ in range(n)]
+    return np.percentile([inside.near_over_far(g, NEAR[np.ix_(o, o)]) for o in order], [2.5, 97.5])
+
+for m in (REBEL, EMPIRE):
+    for label, w in (("copied", m.copy), ("start", m.start), ("trained", m.now)):
+        g = moved_choice(m, w); lo, hi = shuffled_maps(g)
+        print(f"{m.side:7} {label:8} {inside.near_over_far(g, NEAR):.2f}   shuffled maps give {lo:.2f} to {hi:.2f}")
+
+fig, ax = plt.subplots(figsize=(7.5, 3.6))
+for m, bot in ((REBEL, "MistForce"), (EMPIRE, "MonoForce")):
+    ax.plot(MINUTES, [inside.near_over_far(moved_choice(m, w), NEAR) for w in m.over], color=m.colour, lw=2, marker="o", ms=5, label=f"{m.side.title()} GPT")
+    y = inside.near_over_far(BOT[m.side], NEAR)
+    ax.axhline(y, color=m.colour, lw=1, ls=":"); ax.text(MINUTES[-1], y, bot, ha="right", va="bottom", fontsize=8, color="#444")
+ax.axhline(1, color="#999", lw=0.8); ax.text(MINUTES[-1], 1, "no map", ha="right", va="bottom", fontsize=8, color="#666")
+ax.set_xlabel("minutes of training"); ax.set_ylabel("shift at neighbours /\nshift elsewhere")
+ax.set_title("How much each model knows of the map"); ax.legend(frameon=False); plt.show()
+```
+
+The Empire GPT is above what a shuffled map gives, before and after the run, though well short of
+MonoForce. The Rebel GPT is not: 1.27 at the end is within luck, and the line wanders without rising. It wins
+without knowing which troops can come to the rescue. The second layer gives it room to work that out, but an
+hour of play did not teach it.
+
+## 5. Attention: what it looks at when it chooses
+
+Each head hands out a fixed amount of attention, adding to 1, over everything earlier in the sequence.
+Below is one position from the middle of a game, and where each head looks at the moment of each choice.
+
+```{code-cell} ipython3
+def pick(side, want=lambda s: True):
+    pool = [s for s in BOARDS[side] if 4 <= s.round_number <= 7 and want(s) and sum(t.troops > 0 for t in s.towns.values()) >= 4]
+    return random.Random(5).choice(pool)
+
+def choose(m, w, state):
+    """The model's whole greedy turn at one position: tokens fed, and each choice with its probabilities."""
+    KN.set_weights(m.config, np.concatenate([w[n].ravel() for n in m.now]))
+    policy = (GptPolicy(config=m.config, vocab=m.vocab, hand_size=SC.hand_size, greedy=True, record=True) if m is REBEL
+              else GptEmpireT3Policy(config=m.config, vocab=m.vocab, greedy=True, record=True, fit_builds=True))
+    turn = policy.choose(state); doc = policy.documents[-1]
+    return turn, doc["prompt"] + [s["target"] for s in doc["steps"]], doc["steps"], len(doc["prompt"]) - 1
+
+def attention_maps(m, w, state, wanted):
+    turn, tokens, steps, first = choose(m, w, state)
+    att = inside.trace(m.config, w, tokens)["attention"]
+    spots = inside.town_positions(m.vocab); pos = draw._layout(state)
+    L, HD = att.shape[:2]
+    fig, axes = plt.subplots(len(wanted), L * HD, figsize=(1.75 * L * HD, 2.6 * len(wanted)), squeeze=False)
+    for r, (name, step) in enumerate(wanted):
+        target = m.vocab.town_of_action(steps[step]["target"])
+        for c in range(L * HD):
+            ax, a = axes[r, c], att[c // HD, c % HD, first + step]
+            town = np.array([a[p].sum() for p in spots])
+            for i, tid in enumerate(IDS):
+                x, y = pos[tid]
+                ax.add_patch(plt.Rectangle((x, y), .94, .94, fc=plt.get_cmap("Greens" if m is REBEL else "Purples")(min(1.0, float(town[i]) * 1.6)), ec="#c9c9c9", lw=.6))
+                ax.text(x + .47, y + .5, f"{town[i]:.0%}" if town[i] >= .05 else "", ha="center", va="center", fontsize=6.5, color="white" if town[i] > .38 else "#222")
+                if tid == target: ax.add_patch(plt.Rectangle((x, y), .94, .94, fill=False, ec="#111", lw=2))
+            ax.set_xlim(-.1, 3.1); ax.set_ylim(4.1, -.1); ax.set_aspect("equal"); ax.axis("off")
+            ax.set_title((f"layer {c // HD + 1}, head {c % HD + 1}\n" if r == 0 else "") + f"elsewhere {1 - town.sum():.0%}", fontsize=7.5)
+        axes[r, 0].text(-.35, 2, name + "\n→ " + (dict(zip(IDS, NAMES)).get(target, "none")), rotation=90, ha="center", va="center", fontsize=8)
+    plt.tight_layout(); plt.show()
+    return turn
+
+rs = pick("rebel", lambda s: len(s.hand) == 3)
+turn, *_ = choose(REBEL, REBEL.now, rs)
+draw.board(rs, title=f"The Rebels to move, hand {[c.presence for c in rs.hand]}: the trained choice", resolve=turn.resolve, size=.75,
+           placements={k: [rs.hand[i].presence for i in v] for k, v in turn.placements.items()}); plt.show()
+_ = attention_maps(REBEL, REBEL.now, rs, [("resolve", 0), ("card 1", 1), ("card 2", 2), ("card 3", 3)])
+```
+
+The outlined location is the one it chose. "Elsewhere" is attention on the start token, the hand and
+its own earlier choices. A head that looks elsewhere nearly all the time has little to say about the locations for that choice.
+Different heads have settled on different places, and when placing cards in this position two of the second layer's heads look hardest at the
+location that is chosen.
+
+```{code-cell} ipython3
+es = pick("empire")
+turn, *_ = choose(EMPIRE, EMPIRE.now, es)
+draw.board(es, title="The Empire to move: the trained choice", viewer=Side.EMPIRE, resolve=turn.resolve, size=.75,
+           moves=turn.moves, produce=turn.produce); plt.show()
+_ = attention_maps(EMPIRE, EMPIRE.now, es, [("resolve", 0), ("march 1 from", 1), ("march 1 to", 2), ("march 2 from", 3)])
+```
+
+One position can mislead, so here is each head's average over 150 positions: how its attention is
+split at each choice, before and after the run.
+
+```{code-cell} ipython3
+def budget(m, w, names, parts):
+    out = []
+    for s in random.Random(2).sample(BOARDS[m.side], min(150, len(BOARDS[m.side]))):
+        _, tokens, steps, first = choose(m, w, s)
+        if len(steps) < len(names): continue
+        att = inside.trace(m.config, w, tokens)["attention"].reshape(-1, len(tokens), len(tokens))
+        out.append([[[a[first + k, p].sum() for p in parts(first)] for k in range(len(names))] for a in att])
+    return np.mean(out, axis=0)
+
+def show_budget(m, names, parts, labels):
+    fig, axes = plt.subplots(2, 1, figsize=(12, 4.6), sharex=True)
+    shades = [m.colour, "#c9a227", "#9a9a9a", "#e2e2e2"]
+    for ax, (label, w) in zip(axes, (("start of run", m.start), ("trained", m.now))):
+        b = budget(m, w, names, parts); heads, k, _ = b.shape
+        for h in range(heads):
+            x = h * (k + 1) + np.arange(k); base = np.zeros(k)
+            for p, lab in enumerate(labels):
+                ax.bar(x, b[h, :, p], bottom=base, color=shades[p], width=.86, ec="white", lw=1.2, label=lab if h == 0 else None); base += b[h, :, p]
+            ax.text(x.mean(), 1.04, f"layer {h // m.config['n_head'] + 1}, head {h % m.config['n_head'] + 1}", ha="center", fontsize=8)
+        ax.set_ylabel(label); ax.set_ylim(0, 1.12); ax.set_yticks([0, .5, 1], ["0", "50%", "100%"])
+    axes[1].set_xticks([h * (k + 1) + i for h in range(heads) for i in range(k)], list(names) * heads, rotation=90, fontsize=7)
+    axes[0].legend(ncol=4, frameon=False, fontsize=8, loc="lower left", bbox_to_anchor=(0, 1.12)); plt.tight_layout(); plt.show()
+
+T = np.array(inside.town_positions(REBEL.vocab))
+show_budget(REBEL, ["resolve", "card 1", "card 2", "card 3"],
+            lambda f: [T[:, 0], T[:, 1], np.arange(25, 28), np.r_[0, np.arange(28, f + 4)]],
+            ["who holds it, real presence", "troops, how it looks", "the hand", "start token and its own choices"])
+```
+
+```{code-cell} ipython3
+TE = np.array(inside.town_positions(EMPIRE.vocab))[:, 0]
+show_budget(EMPIRE, ["resolve", "1 from", "1 to", "2 from", "2 to"],
+            lambda f: [TE, np.arange(13, f + 5), np.array([0])], ["the locations", "its own choices so far", "start token"])
+```
+
+Before and after are nearly the same for both models. Each head keeps the job it had after the copying: the
+Rebels' first head reads the hand when placing the first card, for instance, and the fourth checks who holds
+what. In the Empire GPT, one head reads back its own earlier marches when choosing a second.
+
+## 6. How a choice forms, layer by layer
+
+The scores can be read off after any layer by applying the final step early, as if the network
+stopped there. This follows the Rebels' first card in the position above; the Empire GPT has a single layer.
+
+```{code-cell} ipython3
+_, tokens, steps, first = choose(REBEL, REBEL.now, rs)
+t = inside.trace(REBEL.config, REBEL.now, tokens)
+legal = steps[1]["legal"]; z = inside.lens(REBEL.now, t["stream"])[:, first + 1][:, legal]
+p = KN.softmax(z)
+fig, axes = plt.subplots(1, len(p), figsize=(4 * len(p), 3.2), sharey=True, sharex=True)
+for ax, row, title in zip(axes, p, ["before any layer"] + [f"after layer {i + 1}" for i in range(len(p) - 1)]):
+    ax.barh(range(len(legal)), row, color=draw.REBELS, height=.7); ax.set_title(title); ax.set_xlim(0, 1)
+    for i, v in enumerate(row):
+        if v >= .05: ax.text(v + .02, i, f"{v:.0%}", va="center", fontsize=7.5)
+axes[0].set_yticks(range(len(legal)), [NAMES[IDS.index(REBEL.vocab.town_of_action(x))] for x in legal]); axes[0].invert_yaxis()
+fig.supxlabel("chance of placing the first card there", fontsize=9); plt.tight_layout(); plt.show()
+```
+
+Here the second layer makes the decision: after one layer the favourite is Belmar, which the Rebels already
+hold, and only the second settles on Harrow. That is one position, but it is what a second layer is for.
+
+## 7. The same positions, all through the run
+
+What do the changed weights do? Each saved model is given the same positions, and asked only for its turn.
+
+* **Rebels:** cards placed on garrisons, and decoys that make a garrison *look* beaten, as MistForce does.
+* **Empire:** when a garrison could be beaten and there are troops close enough to make it certain, how
+  often it does so.
+
+```{code-cell} ipython3
+def looks(s, t): return GlobEmpire.worst_case(s, t) + (0 if t.winner is None else SC.town_supply[t.id] * (1 if t.winner is Side.INSURGENCY else -1))
+
+def rebel_habits(w):
+    cards = garr = chances = bluffs = 0
+    for s in REBEL_SET:
+        turn = choose(REBEL, w, s)[0]
+        level = [t.id for t in s.towns.values() if t.winner is None and t.troops and looks(s, t) == t.troops]
+        for tid, ix in turn.placements.items():
+            cards += len(ix); garr += len(ix) * (s.towns[tid].troops > 0)
+        if level and any(c.presence == 0 for c in s.hand):
+            chances += 1; bluffs += any(s.hand[i].presence == 0 for tid in level for i in turn.placements.get(tid, []))
+    return garr / cards, bluffs / max(1, chances), chances
+
+def empire_habits(w):
+    from sim.engine import production_capacity, resolve_town
+    chances = saved = left = 0
+    for s in EMPIRE_SET:
+        turn = choose(EMPIRE, w, s)[0]; b = s.clone()
+        if turn.resolve: resolve_town(b, turn.resolve, Side.EMPIRE)
+        cap = {t: production_capacity(b, t) for t in b.towns}
+        after = {t: b.towns[t].troops + turn.produce.get(t, 0) for t in b.towns}
+        for a, c, n in turn.moves: after[a] -= n; after[c] += n
+        for t in b.towns.values():
+            need = looks(b, t)
+            if t.winner is Side.EMPIRE or not t.troops or t.troops >= need: continue
+            if t.troops + cap[t.id] + sum(b.towns[n].troops + cap[n] for n in t.neighbors) < need or need - t.troops - cap[t.id] > 3: continue
+            chances += 1; saved += after[t.id] >= need; left += after[t.id] == 0
+    return saved / max(1, chances), left / max(1, chances), chances
+
+START = play_pair(H["rebel"][0], H["empire"][0], 30, 7)
+take = lambda side: random.Random(4).sample(BOARDS[side] + START[side], 250)
+REBEL_SET, EMPIRE_SET = take("rebel"), take("empire")
+R = np.array([rebel_habits(w) for w in REBEL.over]); E = np.array([empire_habits(w) for w in EMPIRE.over])
+def played(m, w, boards): 
+    turns = [choose(m, w, s)[0] for s in boards]
+    return [(t.resolve, str(sorted(t.placements.items()) if m is REBEL else (sorted(t.moves), sorted(t.produce.items())))) for t in turns]
+
+fig, axes = plt.subplots(1, 3, figsize=(16, 3.6), sharey=True)
+for m, boards in ((REBEL, REBEL_SET), (EMPIRE, EMPIRE_SET)):
+    first_turns = played(m, m.start, boards)
+    differs = [np.mean([a != b for a, b in zip(first_turns, played(m, w, boards))]) for w in m.over]
+    axes[2].plot(MINUTES, differs, color=m.colour, lw=2, label=f"{m.side.title()} GPT"); print(m.side, "turns changed", np.round(differs, 2))
+axes[2].set_title("Turns played differently from the start of the run"); axes[2].set_xlabel("minutes of training"); axes[2].legend(frameon=False, fontsize=8)
+print("rebel habits", np.round(R[:, :2], 2).tolist()); print("empire habits", np.round(E[:, :2], 2).tolist())
+for ax, data, m, labels in ((axes[0], R, REBEL, ("cards placed on garrisons", "chances to bluff a level garrison, taken")),
+                            (axes[1], E, EMPIRE, ("threatened garrisons made certain", "threatened garrisons withdrawn"))):
+    ax.plot(MINUTES, data[:, 0], color=m.colour, lw=2, label=labels[0]); ax.plot(MINUTES, data[:, 1], color=m.colour, lw=2, ls="--", label=labels[1])
+    ax.set_title(f"{m.side.title()} GPT ({data[0, 2]:.0f} chances)"); ax.set_xlabel("minutes of training"); ax.set_ylim(0, 1); ax.set_yticks([0, .5, 1], ["0", "50%", "100%"]); ax.legend(frameon=False, fontsize=8)
+plt.tight_layout(); plt.show()
+```
+
+The right-hand panel is the surprise. By the end the Rebel GPT plays about two thirds of these turns
+differently and the Empire GPT half, yet their habits hardly move: the Empire makes a threatened garrison safe
+about half the time throughout. The bluffing line rests on 45 chances, so its swings mean little. Self-play changed
+*which* locations they choose, much more than what kind of move they make.
+
+And one decision through the hour. This position was chosen *because* the Rebels' first card moved, so it
+shows how a mind changes and not how often.
+
+```{code-cell} ipython3
+actions = [REBEL.vocab.action_id(t) for t in IDS]
+def first_card(w, s):
+    return KN.softmax(inside.trace(REBEL.config, w, REBEL.prompt_of(s) + [REBEL.vocab.skip])["logits"][-1, actions])
+
+full = [s for s in REBEL_SET if len(s.hand) == 3 and 3 <= s.round_number <= 8]
+shift = [np.abs(first_card(REBEL.now, s) - first_card(REBEL.start, s)).sum() for s in full]
+cs = full[int(np.argmax(shift))]
+grid = np.array([first_card(w, cs) for w in REBEL.over]).T
+draw.board(cs, title=f"The Rebels to move, hand {[c.presence for c in cs.hand]}", size=.75); plt.show()
+fig, ax = plt.subplots(figsize=(9, 3.6))
+im = ax.imshow(grid, aspect="auto", cmap="Greens", vmin=0, vmax=1)
+ax.set_yticks(range(12), NAMES); ax.set_xticks(range(len(MINUTES)), [f"{x:.0f}" for x in MINUTES]); ax.set_xlabel("minutes of training")
+fig.colorbar(im, label="chance of placing there"); ax.set_title("One decision, as the Rebel GPT changed its mind"); plt.show()
+```
+
+It switches twice, and the second time all at once, between two of the saved moments: a small, steady change
+in the weights becomes a sudden change in play when two choices are close.
+
+## 8. Is it using its whole width?
+
+If a matrix is really doing only a few things, a few directions carry nearly all of it. This counts
+the directions needed for 90% of each one. Close to the full width means the model is short of room;
+well below means it could be smaller.
+
+```{code-cell} ipython3
+def directions(a, share=.9):
+    s = np.linalg.svd(a, compute_uv=False) ** 2
+    return int(np.searchsorted(np.cumsum(s) / s.sum(), share) + 1)
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4), gridspec_kw={"width_ratios": [1.5, 1]})
+for ax, m in zip(axes, (REBEL, EMPIRE)):
+    names = list(m.now); y = np.arange(len(names)); width = m.config["n_embd"]
+    before, now = [directions(m.random[n]) for n in names], [directions(m.now[n]) for n in names]
+    ax.hlines(y, now, before, color="#cccccc", lw=2)
+    ax.scatter(before, y, color="#aaaaaa", s=45, label="random", zorder=2); ax.scatter(now, y, color=m.colour, s=60, label="trained", zorder=3)
+    ax.axvline(width, color="#999", lw=.8); ax.set_yticks(y, names, fontsize=8); ax.invert_yaxis(); ax.set_xlim(0, width + 1)
+    ax.set_title(f"{m.side.title()} GPT: directions carrying 90% (width {width})"); ax.legend(frameon=False, fontsize=8, loc="lower left")
+plt.tight_layout(); plt.show()
+```
+
+Trained matrices need nearly as many directions as random ones, so there is no obvious spare width in either
+model. The drop is largest in the final votes, the Empire's tokens and the second layer's `mlp_fc2`.

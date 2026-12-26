@@ -30,6 +30,8 @@ both sides on BGA:
    is `MINUTES` long; change it below.
 5. **Trends** — every run's log, on one time axis.
 
+`gpt_inside.ipynb` is the companion to this one: it opens up a trained pair and draws the weights and attention.
+
 Everything here runs on this machine in about `MINUTES + 3` minutes.
 
 ```{code-cell} ipython3
