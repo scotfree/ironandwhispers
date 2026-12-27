@@ -15,22 +15,24 @@ kernelspec:
 
 `gpt_selfplay.ipynb` explains the encoding and runs the training. This one opens up what came out:
 the weight matrices, the attention, and what each number on the board has come to mean, followed
-through three hours in which the Rebel GPT and the Empire GPT trained against each other under
-Counterforce: one hour (`cf5`), then two more (`cf6`).
+through nearly five hours in which the Rebel GPT and the Empire GPT trained against each other under
+Counterforce: one hour (`cf5`), then two (`cf6`), then two more (`cf7`) in which each side also met older GPTs.
 
-Everything here reads files saved by that run, so the notebook takes a few minutes and trains nothing.
+Everything here reads files saved by those runs, so the notebook takes a few minutes and trains nothing.
 Purple is the Empire and green the Rebels throughout.
 
 **What it shows, in short**
 
-* Three hours of self-play took the Rebel GPT from winning 55% against MonoForce to 87%, and the Empire GPT
-  from 54% against MistForce to 68%. Against each other they are level.
-* They did it by moving their weights only 3 to 13%.
-* The Rebels' main discovery is to attack with more than the neighbours can bring to the rescue, and to
-  retake ground the Empire has won.
-* They did not learn it from the map. The Empire GPT knows something of which locations touch, and a little more
-  than it did; the Rebel GPT still shows no sign of it.
-* The attention hardly moved. What changed is what the models do with what they look at.
+* Nearly five hours of self-play took the Rebel GPT from winning 55% against MonoForce to 98%. Against each other
+  the two are close to level, the Empire a little ahead.
+* The Empire GPT improved too, but not steadily. Its last few minutes gave up most of what it had gained against
+  MistForce, so its best version is one saved 20 minutes before the end.
+* They did it by moving their weights only 4 to 17%.
+* The Rebels first learned to attack with more than the neighbours could bring to the rescue. Then they learned to
+  attack less: they take undefended ground, and the Empire's troops starve.
+* They did not learn it from the map. The Empire GPT knows something of which locations touch; the Rebel GPT still
+  shows no reliable sign of it.
+* The attention moved only a little. What changed more is what the models do with what they look at.
 
 ```{code-cell} ipython3
 import os, pathlib, random, sys, warnings
@@ -58,13 +60,18 @@ from gpt.policy import GptPolicy
 
 SC = load_scenario("baseline", location_value=True, counterforce=True, final_settling=False)
 SAVED = root / "gpt" / "checkpoints"
-# Two runs, end to end on one clock. The second began from the first's best Rebels, saved ten minutes
-# before its end, and its final Empire; the Rebels' last ten minutes were dropped.
-ONE, TWO = (inside.load_history(SAVED / f"{run}-history.npz") for run in ("cf5", "cf6"))
-JOIN, KEPT = float(ONE["minutes"][-1]), {"rebel": 11, "empire": len(ONE["minutes"])}
-H = {side: np.concatenate([ONE[side][:KEPT[side]], TWO[side][1:]]) for side in KEPT}
-CLOCK = {side: np.concatenate([ONE["minutes"][:KEPT[side]], JOIN + TWO["minutes"][1:]]) for side in KEPT}
-EVALS = [inside.evaluations(SAVED / f"{run}-log.jsonl")[:-1] for run in ("cf5", "cf6")]  # the last repeats the one before
+# Three runs, end to end on one clock. Each began from the best Rebels of the one before, so whatever the
+# Rebels did after that moment is dropped, and from its final Empire. KEPT is how many saved moments that leaves.
+RUNS = ("cf5", "cf6", "cf7")
+SAVES = [inside.load_history(SAVED / f"{run}-history.npz") for run in RUNS]
+KEPT = {"rebel": (11, 22, None), "empire": (None, None, None)}
+BEGAN = [sum(float(h["minutes"][-1]) for h in SAVES[:k]) for k in range(len(RUNS))]
+def end_to_end(key, side, add=(0, 0, 0)):
+    return np.concatenate([h[key][(k > 0):KEPT[side][k]] + add[k] for k, h in enumerate(SAVES)])
+H = {side: end_to_end(side, side) for side in KEPT}
+CLOCK = {side: end_to_end("minutes", side, BEGAN) for side in KEPT}
+EVALS = [inside.evaluations(SAVED / f"{run}-log.jsonl")[:-1] for run in RUNS]  # the last repeats the one before
+
 NAMES = [t.label for t in SC.map.towns]
 IDS = [t.id for t in SC.map.towns]
 
@@ -73,14 +80,14 @@ class Model:
     def __init__(self, side, colour, config, vocab, prompt_of):
         self.side, self.colour, self.config, self.vocab, self.prompt_of = side, colour, config, vocab, prompt_of
         self.random = inside.weights_of(config, KN.get_weights(config))
-        self.copy = inside.weights_of(config, ONE[f"{side}_copy"])
+        self.copy = inside.weights_of(config, SAVES[0][f"{side}_copy"])
         self.over = [inside.weights_of(config, w) for w in H[side]]
         self.start, self.now = self.over[0], self.over[-1]
         self.minutes = CLOCK[side]
-        self.some = list(range(len(self.over) - 1, -1, -2))[::-1]  # every other saved moment, for the slow measurements
+        self.some = list(range(len(self.over) - 1, -1, -3))[::-1]  # every third saved moment, for the slow measurements
 
 def model(side):
-    m = load_checkpoint(SAVED / f"cf6-{side}.json")["model"]
+    m = load_checkpoint(SAVED / f"cf7-{side}.json")["model"]
     if side == "rebel":
         v = rebel_vocabulary(SC, m["encoding"])
         return Model(side, draw.REBELS, rebel_config(SC, **m), v, lambda s: v.prompt(s, SC.hand_size))
@@ -88,7 +95,8 @@ def model(side):
     return Model(side, draw.EMPIRE, empire_config(SC, **m), v, v.prompt)
 
 REBEL, EMPIRE = model("rebel"), model("empire")
-def join(ax): ax.axvline(JOIN, color="#999", lw=1, ls="--")
+def join(ax):
+    for x in BEGAN[1:]: ax.axvline(x, color="#999", lw=1, ls="--")
 plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "font.size": 9,
                      "axes.titlesize": 10, "figure.dpi": 110})
 for m in (REBEL, EMPIRE):
@@ -105,19 +113,19 @@ opponent never changes.
 
 ```{code-cell} ipython3
 def series(key, run):
-    rows = EVALS[run]
-    return ([r["minutes"] + JOIN * run for r in rows], [r[key]["margin"] for r in rows], [r[key]["se"] for r in rows])
+    rows = [r for r in EVALS[run] if key in r]
+    return ([r["minutes"] + BEGAN[run] for r in rows], [r[key]["margin"] for r in rows], [r[key]["se"] for r in rows])
 
 panels = [("The two GPTs, as they train", [("R vs E", "", "#444444")]),
           ("The Rebel GPT against fixed Empire bots", [("R vs monoforce", "MonoForce", draw.REBELS), ("R vs monoloc", "MonoLoc", "#8fbfa3")]),
-          ("The Empire GPT against MistForce", [("mistforce vs E", "", draw.EMPIRE)])]
+          ("The Empire GPT against fixed Rebels", [("mistforce vs E", "MistForce", draw.EMPIRE), ("R.old vs E", "an old Rebel GPT (cf4)", "#b79ad6")])]
 fig, axes = plt.subplots(1, 3, figsize=(14, 3.6), sharey=True)
 for ax, (title, lines) in zip(axes, panels):
     for key, label, colour in lines:
-        for run in (0, 1):
+        for run in range(len(RUNS)):
             x, y, e = series(key, run)
             ax.fill_between(x, np.array(y) - 2 * np.array(e), np.array(y) + 2 * np.array(e), color=colour, alpha=0.15, lw=0)
-            ax.plot(x, y, color=colour, lw=2, label=label if run == 0 else None)
+            ax.plot(x, y, color=colour, lw=2, label=label if run == len(RUNS) - 1 else None)
     join(ax)
     ax.axhline(0, color="#999", lw=0.8); ax.set_title(title); ax.set_xlabel("minutes of training")
     if len(lines) > 1: ax.legend(fontsize=8, frameon=False)
@@ -127,25 +135,33 @@ plt.tight_layout(); plt.show()
 
 The bands are two standard errors, from 200 games a point.
 
-The dashed line is where the second run begins, here and below. It started from the Rebels' best version, saved ten
-minutes before the first run ended, which is why their MonoForce line jumps there.
+The dashed lines are where the second and third runs begin, here and below. Each started from the Rebels' best version
+of the run before, saved some minutes before its end, which is why the Rebels' lines can jump there. The old Rebel GPT was
+only measured in the third run, when it joined the opponents.
 
-The first hour closed a five-point gap between the two, and they have been about level since. The next two hours look flat on
-the left and are not: both sides went on getting better against opponents that never change. The Rebels' gain is the
-larger. The Empire's comes late and wobbles.
+The first hour closed a five-point gap between the two, and they have been about level since. That looks flat on
+the left and is not: the Rebels went on getting better against opponents that never change, fastest in the last hour.
+The Empire's gains are smaller. In the third run it learned to beat the old Rebel GPT, and at the very end it
+slipped against MistForce.
 
-Played out over 300 games a pairing, how often the **Rebels** win:
+Played out over 300 games a pairing, how often the **Rebels** win. The Empire GPT is shown as it was after each run, and
+at its best:
 
-| Rebels | v MonoForce | v MonoLoc | v Empire GPT, before | v Empire GPT, 1 hour | v Empire GPT, 3 hours |
-|---|---|---|---|---|---|
-| MistForce, the bot | 73% | | 46% | 47% | 32% |
-| the GPT as it started, a copy of MistForce | 55% | | 14% | | |
-| the previous Rebel GPT (`cf4`) | 82% | | 28% | 30% | **55%** |
-| 1 hour, its best | 65% | 92% | 66% | 44% | 30% |
-| 3 hours | 87% | 96% | 62% | 71% | 53% |
+| Rebels | v MonoForce | v MonoLoc | v Empire, 1 hour | v Empire, 3 hours | v Empire, 5 hours | v Empire, its best |
+|---|---|---|---|---|---|---|
+| MistForce, the bot | 73% | | 47% | 32% | **54%** | 39% |
+| the previous Rebel GPT (`cf4`) | 82% | | 30% | **55%** | 25% | 24% |
+| 1 hour, its best | 65% | 92% | 44% | 30% | 24% | 32% |
+| 3 hours | 87% | 96% | 71% | 53% | 31% | 31% |
+| 5 hours | 98% | 100% | 77% | 65% | 44% | 42% |
 
-The bold figure is a step back. The three-hour Empire has lost ground to an older opponent it no longer meets
-in training, while improving against everything it does meet.
+The bold figures are steps back. After three hours the Empire had lost ground to an old Rebel GPT it no longer met
+in training. Putting that opponent back fixed it, and the last minutes then cost it ground against MistForce, which it *was*
+still meeting. "Its best" is the version saved at step 1,944 of the third run, chosen because it did well against both;
+these games are not the ones it was chosen on.
+
+Neither side ever trained against the GPTs from before `cf4`. Against that older Empire (`cf3`) the Rebels win 55%, up
+from 47% after three hours: a real but much smaller gain than against the opponents they practise on.
 
 ## 2. The weights themselves
 
@@ -154,7 +170,7 @@ place in the sequence means, which is how a location is identified. `attn_w*` de
 what, `mlp_fc*` work on the result, and each row of `lm_head` is the pattern that votes for one token.
 Blue is negative and red positive.
 
-First the Rebel GPT at three moments: random, after copying MistForce, and after the three hours of self-play.
+First the Rebel GPT at three moments: random, after copying MistForce, and after the five hours of self-play.
 The last row is the difference between the two before it, on a scale of its own because it is much smaller.
 
 ```{code-cell} ipython3
@@ -196,7 +212,7 @@ for ax, m in zip(axes, (REBEL, EMPIRE)):
     moved = movement(m); names = sorted(moved, key=lambda n: -moved[n][-1])
     grid = np.array([moved[n] for n in names]) * 100
     im = ax.imshow(grid, aspect="auto", cmap="Greens" if m is REBEL else "Purples", vmin=0)
-    ax.set_yticks(range(len(names)), names, fontsize=8); ax.set_xticks(range(0, len(m.over), 3), [f"{x:.0f}" for x in m.minutes[::3]], fontsize=7)
+    ax.set_yticks(range(len(names)), names, fontsize=8); ax.set_xticks(range(0, len(m.over), 6), [f"{x:.0f}" for x in m.minutes[::6]], fontsize=7)
     ax.set_title(f"{m.side.title()} GPT: how far each matrix has moved (%)"); ax.set_xlabel("minutes")
     for i, n in enumerate(names): ax.text(len(m.over) - .3, i, f"{grid[i, -1]:.0f}", ha="left", va="center", fontsize=7)
 plt.tight_layout(); plt.show()
@@ -242,7 +258,7 @@ compare_groups([("random", REBEL.random), ("trained", REBEL.now)], rebel_groups,
 
 A red band along the diagonal that fades with distance is a number line. Troops and real presence have
 one: small counts resemble each other, large counts resemble each other, and the two groups are opposites.
-How strong a pile *looks* is much less clear, and it is the newest input. The counts are averaged over the
+How strong a pile *looks* is less clear, and it is the newest input. The counts are averaged over the
 other half of their token.
 
 The Empire GPT packs a location into one token, (who holds it, what the cards could be worth, troops).
@@ -273,8 +289,8 @@ for ax, m, groups, key, cmap in ((axes[0], REBEL, rebel_groups, "troops standing
 plt.tight_layout(); plt.show()
 ```
 
-From 1 to 6 the Rebel GPT's troop counts run in order along a line, with an empty location a long way
-off: whether anyone is there matters more to it than how many. The Empire GPT's curve is in order too.
+The Rebel GPT's troop counts run more or less in order along a line, with 1 and 2 close together and an empty location a long
+way off: whether anyone is there matters more to it than how many. The Empire GPT's curve is in order too.
 
 ## 4. Has it learned the map?
 
@@ -353,8 +369,8 @@ fig, ax = plt.subplots(figsize=(7.5, 3.6))
 for m, bot in ((REBEL, "MistForce"), (EMPIRE, "MonoForce")):
     ax.plot(m.minutes[m.some], [inside.near_over_far(moved_choice(m, m.over[i], 80), NEAR) for i in m.some], color=m.colour, lw=2, marker="o", ms=5, label=f"{m.side.title()} GPT")
     y = inside.near_over_far(BOT[m.side], NEAR)
-    ax.axhline(y, color=m.colour, lw=1, ls=":"); ax.text(m.minutes[-1], y, bot, ha="right", va="bottom", fontsize=8, color="#444")
-join(ax); ax.axhline(1, color="#999", lw=0.8); ax.text(m.minutes[-1] + 8, 1, "no map", ha="left", va="center", fontsize=8, color="#666")
+    ax.axhline(y, color=m.colour, lw=1, ls=":"); ax.text(m.minutes[-1] + 18, y, bot, ha="left", va="center", fontsize=8, color="#444")
+join(ax); ax.axhline(1, color="#999", lw=0.8); ax.text(m.minutes[-1] + 18, 1, "no map", ha="left", va="center", fontsize=8, color="#666")
 ax.set_xlabel("minutes of training"); ax.set_ylabel("shift at neighbours /\nshift elsewhere")
 ax.set_title("How much each model knows of the map"); ax.legend(frameon=False); plt.show()
 ```
@@ -362,9 +378,10 @@ ax.set_title("How much each model knows of the map"); ax.legend(frameon=False); 
 The first line for each side to read is its bot's, because it shows the test can see a map when there is one: both
 bots score above anything a shuffled map gives. (The line chart uses fewer positions, so it is rougher than the table.)
 
-The Empire GPT is above its shuffled maps too, before and after, and has crept up, though it is still well short of
-MonoForce. The Rebel GPT is not: it sits at about 1, exactly what knowing nothing would give, after three hours. The second
-layer gives it room to work out which troops can come to the rescue, and it has not. Section 7 shows what it did instead.
+The Empire GPT is above its shuffled maps too, before and after, though it is still well short of MonoForce. The Rebel GPT is
+not: its final number is higher than it was but inside what a shuffled map gives. On four fresh samples of 400 positions
+it scored 0.94, 0.97, 1.02 and 1.39, none of them outside chance. The second layer gives it room to work out which troops
+can come to the rescue, and it has not. Section 7 shows what it did instead.
 
 ## 5. Attention: what it looks at when it chooses
 
@@ -464,9 +481,10 @@ show_budget(EMPIRE, ["resolve", "1 from", "1 to", "2 from", "2 to"],
             lambda f: [TE, np.arange(13, f + 5), np.array([0])], ["the locations", "its own choices so far", "start token"])
 ```
 
-Before and after are nearly the same for both models, even now. Each head keeps the job it had after the copying: the
-Rebels' first head reads the hand when placing cards, for instance, and the fourth checks who holds
-what before the first card. In the Empire GPT, one head reads back its own earlier marches when choosing a second.
+Each head mostly keeps the job it had after the copying: the Rebels' first head reads the hand when placing the first card,
+for instance, and the fourth checks who holds what before it. The changes are in degree. In the second layer the first two
+heads now look less at who holds a location and more at the troops there, and by the third card the first head has
+mostly stopped reading the hand. In the Empire GPT, one head reads back its own earlier marches when choosing a second.
 
 ## 6. How a choice forms, layer by layer
 
@@ -487,9 +505,9 @@ axes[0].set_yticks(range(len(legal)), [NAMES[IDS.index(REBEL.vocab.town_of_actio
 fig.supxlabel("chance of placing the first card there", fontsize=9); plt.tight_layout(); plt.show()
 ```
 
-Here the second layer changes the decision: after one layer the favourite is Joss, which is empty, and the second moves to
-Kirn, a factory where the Rebels already have three cards, just ahead of Larrow. That is one position, but it is what a
-second layer is for.
+Here the second layer changes the decision completely: after one layer the favourite is Belmar, where the Rebels already lead,
+and the second moves to Joss, where three cards turn a losing pile into one that beats the garrison. That is one position,
+but it is what a second layer is for.
 
 ## 7. The same positions, all through the run
 
@@ -554,16 +572,30 @@ for ax, data, m, labels in ((axes[0], R, REBEL, ("cards placed on ground the Emp
 plt.tight_layout(); plt.show()
 ```
 
-The left panel is what the two extra hours bought. The Rebel GPT began to retake ground the Empire had won, which it hardly
-did before, and its attacks more often go beyond any rescue. The second is the answer to an Empire that reinforces, and it
-needs no map: pile on enough and it no longer matters who is next door. In real games against the three-hour Empire,
-a garrison it threatens is beaten by 3.4 on average, where the one-hour Rebels managed 1.9, and the Empire saves 22% of them
-where it saved 41%.
+The left panel is the Rebels' first discovery, in the second run. They began to retake ground the Empire had won, and their attacks
+more often went beyond any rescue. That is an answer to an Empire that reinforces, and it needs no map: pile on enough
+and it no longer matters who is next door.
 
-The Empire's own habits hardly move. It makes a threatened garrison safe a little under half the time throughout, though it
-plays about 60% of these turns differently: it changed *which* locations it chooses more than what kind of move it makes.
+The third run found something else, which shows up in whole games better than in single turns. Here are the three-hour and five-hour
+Rebels against the same opponent, the three-hour Empire, averaged over 300 games:
 
-And one decision through the three hours. This position was chosen *because* the Rebels' first card moved, so it
+| Each game, the Rebels | after 3 hours | after 5 hours |
+|---|---|---|
+| take open locations with troops in them | 0.9 | 0.3 |
+| take empty open locations | 3.5 | 4.2 |
+| retake empty locations from the Empire | 0.7 | 1.3 |
+| score from battles | 1.9 | 1.8 |
+| score from starved troops | 0.9 | 2.2 |
+| score in all | 8.3 | 10.2 |
+
+So the better Rebels attack troops *less*. They take the ground nobody is standing on, and with it the supply, and the
+Empire's troops starve. Against MonoForce it is starker still: no points from battles, and five a game from starvation.
+
+The Empire's own habits hardly move. It makes a threatened garrison safe about half the time throughout, and has begun to
+withdraw a few more, though it plays more than half of these turns differently: it changed *which* locations it chooses more
+than what kind of move it makes.
+
+And one decision through the five hours. This position was chosen *because* the Rebels' first card moved, so it
 shows how a mind changes and not how often.
 
 ```{code-cell} ipython3
@@ -578,12 +610,12 @@ grid = np.array([first_card(w, cs) for w in REBEL.over]).T
 draw.board(cs, title=f"The Rebels to move, hand {[c.presence for c in cs.hand]}", size=.75); plt.show()
 fig, ax = plt.subplots(figsize=(9, 3.6))
 im = ax.imshow(grid, aspect="auto", cmap="Greens", vmin=0, vmax=1)
-ax.set_yticks(range(12), NAMES); ax.set_xticks(range(0, len(REBEL.over), 2), [f"{x:.0f}" for x in REBEL.minutes[::2]]); ax.set_xlabel("minutes of training")
+ax.set_yticks(range(12), NAMES); ax.set_xticks(range(0, len(REBEL.over), 5), [f"{x:.0f}" for x in REBEL.minutes[::5]]); ax.set_xlabel("minutes of training")
 fig.colorbar(im, label="chance of placing there"); ax.set_title("One decision, as the Rebel GPT changed its mind"); plt.show()
 ```
 
-It changes its mind several times, and mostly all at once, between two saved moments: a small, steady change
-in the weights becomes a sudden change in play when two choices are close.
+It tries two answers in the first forty minutes, then settles on a third and never leaves it. The moves are mostly all at once,
+between two saved moments: a small, steady change in the weights becomes a sudden change in play when two choices are close.
 
 ## 8. Is it using its whole width?
 
