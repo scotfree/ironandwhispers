@@ -20,6 +20,10 @@ chase its own tail, each side learning to beat a habit the other then drops;
 the snapshots keep old habits beatable and the fixed bots keep each side honest
 against something that does not move.
 
+**Older GPTs can sit in the mix too** (`--old-rebels`, `--old-empires`, comma-separated checkpoints):
+an eighth more games a side, each against one picked at random. The snapshots only reach back to the
+start of this run, and `cf6`'s Empire lost to the `cf4` rebel that `cf5`'s had beaten 70% of the time.
+
 **Rewards are zero-sum and per turn.** After every turn the change in margin
 (rebels minus Empire) is credited to the most recent turn of each side: plus to
 the rebels', minus to the Empire's. So a turn earns what happened between it and
@@ -146,6 +150,7 @@ def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_mod
     scenario = load_scenario(scenario_id, **overrides)
     arch = ARCHS[empire_arch]
     _W['scenario'] = scenario
+    _W.pop('old', None)
     _W['arch'] = arch
     _W['rebel_vocab'] = rebel_vocabulary(scenario, rebel_model.get("encoding", "town"))
     _W['empire_vocab'] = arch.vocabulary(scenario, empire_model)
@@ -155,9 +160,30 @@ def worker_init(scenario_id: str, overrides: dict, rebel_model: dict, empire_mod
 
 # -- one game -----------------------------------------------------------------
 
+def old_model(spec: str) -> dict:
+    """An earlier GPT, `"@path/to/checkpoint.json"`, with its own size and encoding; read once a process."""
+    kept = _W.setdefault("old", {})
+    if spec not in kept:
+        saved, scenario = load_checkpoint(spec[1:]), _W["scenario"]
+        model = saved["model"]
+        if saved["side"] == "rebel":
+            arch, config = None, rebel_config(scenario, **model)
+            vocab = rebel_vocabulary(scenario, model.get("encoding", "town"))
+        else:
+            arch = ARCHS[saved.get("arch", "old")]
+            config, vocab = arch.new_config(scenario, **model), arch.vocabulary(scenario, model)
+        KN.set_weights(config, np.asarray(saved["weights"], dtype=float))
+        kept[spec] = {"side": saved["side"], "arch": arch, "config": config, "vocab": vocab}
+    return kept[spec]
+
+
 def make_rebel(spec, rng, greedy, record):
-    """`spec` is a bot name, or a weight vector for the rebel GPT."""
+    """`spec` is a bot name, `@checkpoint`, or a weight vector for the rebel GPT."""
     from sim.bots import INSURGENCY_BOTS
+    if isinstance(spec, str) and spec.startswith("@"):
+        old = old_model(spec)
+        return GptPolicy(config=old["config"], vocab=old["vocab"], hand_size=_W['scenario'].hand_size,
+                         rng=rng, greedy=greedy), None
     if isinstance(spec, str):
         return INSURGENCY_BOTS[spec](rng), None
     config = _W['rebel_config']
@@ -168,8 +194,11 @@ def make_rebel(spec, rng, greedy, record):
 
 
 def make_empire(spec, rng, greedy, record):
-    """`spec` is a bot name, or a weight vector for the Empire GPT."""
+    """`spec` is a bot name, `@checkpoint`, or a weight vector for the Empire GPT."""
     from sim.bots import EMPIRE_BOTS
+    if isinstance(spec, str) and spec.startswith("@"):
+        old = old_model(spec)
+        return old["arch"].make_policy(old["config"], old["vocab"], rng, greedy, False)[0], None
     if isinstance(spec, str):
         return EMPIRE_BOTS[spec](rng), None
     config = _W['empire_config']
@@ -327,7 +356,8 @@ class Side_:
 
 
 def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random,
-             empire_bots=("monoloc", "monolith"), rebel_bots=("mist2", "mist")) -> list[tuple]:
+             empire_bots=("monoloc", "monolith"), rebel_bots=("mist2", "mist"),
+             old_empires=(), old_rebels=()) -> list[tuple]:
     """This step's games: per side, half vs current, a quarter vs snapshots, a quarter vs
     the main fixed bot, plus a smaller eighth against a second fixed bot each side had zero
     training exposure to at all (monolith, mist) -- added after t3sp2 showed R vs monolith
@@ -345,6 +375,10 @@ def schedule(rebel: Side_, empire: Side_, games: int, rng: random.Random,
     for _ in range(eighth):
         matches.append((f"R~{empire_bots[1]}", rebel.weights, empire_bots[1], True, False))
         matches.append((f"{rebel_bots[1]}~E", rebel_bots[1], empire.weights, False, True))
+        if old_empires:
+            matches.append(("R~E.old", rebel.weights, rng.choice(old_empires), True, False))
+        if old_rebels:
+            matches.append(("R.old~E", rng.choice(old_rebels), empire.weights, False, True))
     return matches
 
 
@@ -397,6 +431,10 @@ def main() -> None:
                         help="the two fixed Empire bots the rebels train and are measured against")
     parser.add_argument("--rebel-bots", default="mist2,mist",
                         help="the two fixed rebel bots the Empire trains and is measured against")
+    parser.add_argument("--old-empires", default="",
+                        help="Empire checkpoints the rebels also train against; the first is a yardstick")
+    parser.add_argument("--old-rebels", default="",
+                        help="rebel checkpoints the Empire also trains against; the first is a yardstick")
     parser.add_argument("--minutes", type=float, default=30.0)
     parser.add_argument("--games", type=int, default=32, help="games per side per step")
     parser.add_argument("--lr", type=float, default=0.0008)
@@ -417,6 +455,10 @@ def main() -> None:
     empire_bots, rebel_bots = args.empire_bots.split(","), args.rebel_bots.split(",")
     yardstick_pairs = matchups(("R", empire_bots[0]), ("R", empire_bots[1]), (rebel_bots[0], "E"),
                                ("R0", "E"), ("R", "E0"), ("R", "E"))
+    old_empires, old_rebels = (["@" + str(Path(p).resolve()) for p in paths.split(",") if p]
+                               for paths in (args.old_empires, args.old_rebels))
+    yardstick_pairs += [("R vs E.old", "R", e) for e in old_empires[:1]]
+    yardstick_pairs += [("R.old vs E", r, "E") for r in old_rebels[:1]]
     reference_pairs = matchups((rebel_bots[0], empire_bots[0]), ("R0", empire_bots[0]))
 
     out_dir = RUNS / args.name
@@ -523,7 +565,8 @@ def main() -> None:
 
         while time.time() < deadline:
             step += 1
-            matches = schedule(rebel, empire, args.games, rng, empire_bots, rebel_bots)
+            matches = schedule(rebel, empire, args.games, rng, empire_bots, rebel_bots,
+                               old_empires, old_rebels)
             rng.shuffle(matches)
             jobs = [(step * 1000 + w, matches[w::args.workers]) for w in range(args.workers)]
             t0 = time.time()

@@ -235,3 +235,43 @@ def test_the_exploration_bonus_is_counted_from_the_start_of_the_run():
     assert exploration(args, 0.0) == 0.02
     assert abs(exploration(args, 0.25) - 0.0115) < 1e-12
     assert exploration(args, 0.5) == exploration(args, 1.0) == 0.003
+
+
+def test_older_gpts_play_as_themselves_and_are_never_trained(monkeypatch):
+    """An opponent from an earlier run has its own size and encoding, not the learner's."""
+    from .empire_t3_encoding import vocabulary as t3_vocabulary
+    from .empire_t3_policy import GptEmpireT3Policy, new_config as t3_config
+    from .encoding import vocabulary as rebel_vocabulary
+    from .policy import GptPolicy, load_checkpoint
+    monkeypatch.setattr(selfplay, "_W", {})
+    saved = Path(selfplay.__file__).parent / "checkpoints"
+    rules = {"location_value": True, "counterforce": True, "final_settling": False}
+    scenario = load_scenario("baseline", **rules)
+    now, before = load_checkpoint(saved / "cf6-rebel.json"), load_checkpoint(saved / "cf4-rebel.json")
+    empire = load_checkpoint(saved / "cf4-empire.json")
+    assert now["model"] != before["model"]
+    selfplay.worker_init("baseline", rules, now["model"], empire["model"], "t3fit")
+    old_rebel, old_empire = f"@{saved / 'cf4-rebel.json'}", f"@{saved / 'cf4-empire.json'}"
+
+    r_config, e_config = rebel_new_config(scenario, **before["model"]), t3_config(scenario, **empire["model"])
+    KN.set_weights(r_config, np.array(before["weights"])); KN.set_weights(e_config, np.array(empire["weights"]))
+    for seed in range(4):
+        direct = play_game(scenario,
+                           GptEmpireT3Policy(config=e_config, vocab=t3_vocabulary(scenario), greedy=True, fit_builds=True),
+                           GptPolicy(config=r_config, vocab=rebel_vocabulary(scenario), hand_size=3, greedy=True),
+                           random.Random(seed))
+        game = selfplay.play_match(old_rebel, old_empire, random.Random(seed), greedy=True, record=True)
+        assert game["final"] == direct.scores[Side.INSURGENCY] - direct.scores[Side.EMPIRE]
+        assert game["rounds"] == direct.round_number
+        assert "rebel" not in game and "empire" not in game
+
+    class Learner:
+        def __init__(self, checkpoint):
+            self.weights = np.array(checkpoint["weights"]); self.snapshots = [self.weights]
+    matches = selfplay.schedule(Learner(now), Learner(empire), 32, random.Random(0),
+                                old_empires=[old_empire], old_rebels=[old_rebel])
+    ours = [m for m in matches if ".old" in m[0]]
+    assert len(ours) == 8
+    for game in selfplay.play_task((0, ours[:2])):
+        assert ("rebel" in game) == (game["label"] == "R~E.old")
+        assert ("empire" in game) == (game["label"] == "R.old~E")
