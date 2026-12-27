@@ -253,7 +253,7 @@ against the reinforcing MonoForce (so its 58% above is history) and 32% to 45% a
 Empire. It works because every Empire bot counts a face-down card as real; a person may not. Threatening two
 garrisons at once, the split, was measured first and is worth nothing. Both engines, in the parity fixture.
 
-**`cf5`, `cf6` and `cf7` are the two-layer rebel GPT, and it does not know the map** (2026-12-27). Width 16,
+**`cf5` to `cf8` are the two-layer rebel GPT, and it does not know the map** (2026-12-27). Width 16,
 10,080 weights, and the `pair` encoding (`PairVocabulary` in `gpt/encoding.py`): two tokens a location, with exact counts
 to 6 then 7+, and how strong the pile *looks* to the Empire. One hour from a copy of MistForce (`cf5`), then two
 more from its best snapshot (`cf6`). The `cf6` rebel beats MonoForce 87%, MonoLoc 96%, the `cf5` Empire 71% and the
@@ -261,20 +261,28 @@ more from its best snapshot (`cf6`). The `cf6` rebel beats MonoForce 87%, MonoLo
 the old `cf4` rebel**, which `cf5` beat 70%: neither run trained against it.
 **`cf7` put older GPTs in the opponent pool** (`--old-rebels`, `--old-empires`, 110 minutes) and that fixed it: the Empire
 beats `cf4` 75%. But its last 200 steps threw away its gain against MistForce (46%), which it *was* still meeting, so
-the one to use is **`cf7-empire-best`**, step 1,944: 76% and 61%. `empire_best.json` is picked on MistForce alone and
-would have missed it. The `cf7` rebel beats MonoForce 98%, the `cf6` Empire 65%, and the `cf3` Empire it never met 55%
+the one to use is **`cf7-empire-best`**, step 1,944: 76% and 61%. `empire_best.json` was picked on MistForce alone and
+missed it; `standing` in `gpt/selfplay.py` now judges each side on its worse result. The `cf7` rebel beats MonoForce 98%, the `cf6` Empire 65%, and the `cf3` Empire it never met 55%
 (`cf6`: 47%), so most of the gain is against opponents it practises on.
+**`cf8` improved the rebel and not the Empire** (110 minutes, from the `cf7` rebel and `cf7-empire-best`). The rebel beats the
+`cf6` Empire 71%, the `cf7` Empire 68%, `cf7-empire-best` 54% and its own partner 71%, but the unseen `cf3` Empire 54%, as before.
+The final `cf8` Empire is worse than the one it started from against every GPT rebel from `cf4` on (`cf4` 52% from 76%, the `cf8` rebel 29% from
+46%) and level against MistForce, with `cf4` in its pool throughout; four snapshots tried were no better overall. **So `cf7-empire-best` is still
+the Empire to use, and to start from.** Untested suspects: it has one layer to the rebel's two, and the exploration bonus restarts
+with each run. Change one of those before spending another two hours on it.
 **How the `cf6` rebel answers reinforcement is by overkill, not geography.** It beats a garrison by 3.4 on average where
 `cf5` managed 1.9, so the Empire saves 22% of them and not 41%, and it retakes Empire-won ground (23% of its cards, from 3%).
 **The `cf7` rebel wins ground rather than battles.** Against the same `cf6` Empire it takes a third as many open garrisons
 (0.3 a game from 0.9), more empty locations, and starves 2.2 troops a game where `cf6` starved 0.9; against MonoForce it
-scores nothing from battles and 4.9 from starvation.
-Nothing tells it which locations touch, and after five hours its choices still respond to a troop next door no more
-than shuffled maps would give (1.21 against a band of 0.74-1.31, and 0.94-1.39 on fresh positions; MistForce 1.48). The
-Empire GPT's do (1.59). So "it
-will work out nearby troops for itself" has not happened. On BGA it would need the encoding ported to `Gpt::rebelTurn`; the
+scores nothing from battles and 4.9 from starvation. The `cf8` rebel adds
+retaking garrisoned Empire ground (1.5 a game from 0.8), which costs the Empire 1.3 points a game rather than scoring more itself.
+Nothing tells it which locations touch, and after seven hours its choices still respond to a troop next door no more
+than shuffled maps would give (1.14 against a band of 0.74-1.33, and 1.03-1.41 on fresh positions). The test is weak for the
+rebels: MistForce, which does use the map, scores 1.34-1.63 and is outside its band only half the time. The
+Empire GPT's do (1.52). So there is no sign yet of "it
+will work out nearby troops for itself". On BGA it would need the encoding ported to `Gpt::rebelTurn`; the
 forward pass is about 13 ms a turn in PHP. **`notebooks/gpt_inside.ipynb`** draws the weights, token
-meanings, map test, attention and habits through all three runs; edit the `.md` and re-execute.
+meanings, map test, attention and habits through all four runs; edit the `.md` and re-execute.
 
 **Self-play's exploration bonus counts from the start of each run** (2026-12-26). It used to fade
 over a model's first 400 steps ever, so a resumed Empire trained both Counterforce runs with none.
