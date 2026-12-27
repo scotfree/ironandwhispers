@@ -36,8 +36,9 @@ margin (with its sign).
 better** — both moving together can leave it flat. The yardsticks can: each side
 against fixed bots, and the Empire against the rebels' *starting* model. They
 are played greedily (what would ship), every `--eval-minutes`, and choose each
-side's `*_best.json`: the rebels on their margin against MonoLoc, the Empire on
-its margin against Mist2. Every margin printed is **rebels minus Empire**, for
+side's `*_best.json` (`standing`): its margin against the first of its fixed bots or against
+the first of the older GPTs, whichever is worse. On the bot alone, `cf7` missed an Empire that
+did well against both. Every margin printed is **rebels minus Empire**, for
 both sides, so a falling number is the Empire doing better.
 
 Everything goes to `runs/<name>/`: `log.jsonl`, `{rebel,empire}_{best,latest,final}.json`,
@@ -308,6 +309,13 @@ def exploration(args, progress: float) -> float:
     return args.entropy_floor + (args.entropy - args.entropy_floor) * fade
 
 
+def standing(summary: dict, side: str, bot: str) -> float:
+    """How good a side is for choosing its best version: its worse result of the fixed bot and, if
+    there is one, the older GPT. Up is better for either side."""
+    keys, sign = ((f"R vs {bot}", "R vs E.old"), 1) if side == "rebel" else ((f"{bot} vs E", "R.old vs E"), -1)
+    return min(sign * summary[k]["margin"] for k in keys if k in summary)
+
+
 class Side_:
     """One learner: weights, optimizer, baseline, snapshots."""
 
@@ -546,9 +554,8 @@ def main() -> None:
             log.write(phase="eval", step=step, tag=tag, minutes=round((time.time() - started) / 60, 2),
                       **summary)
             print("  " + show(f"eval {tag or step}", summary), flush=True)
-            # each side's best is chosen on its own margin against a fixed bot
-            for side, model, value in ((rebel, rebel_model, summary[f"R vs {empire_bots[0]}"]["margin"]),
-                                       (empire, empire_model, -summary[f"{rebel_bots[0]} vs E"]["margin"])):
+            for side, model, bot in ((rebel, rebel_model, empire_bots[0]), (empire, empire_model, rebel_bots[0])):
+                value = standing(summary, side.name, bot)
                 if side.rl["best"] is None or value > side.rl["best"]:
                     side.rl["best"] = value
                     side.save(out_dir / f"{side.name}_best.json", args, model, summary)

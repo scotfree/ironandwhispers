@@ -275,3 +275,14 @@ def test_older_gpts_play_as_themselves_and_are_never_trained(monkeypatch):
     for game in selfplay.play_task((0, ours[:2])):
         assert ("rebel" in game) == (game["label"] == "R~E.old")
         assert ("empire" in game) == (game["label"] == "R.old~E")
+
+
+def test_the_best_version_is_judged_on_its_worse_result():
+    from gpt.selfplay import standing
+    at = lambda **m: {k.replace("_", " "): {"margin": v} for k, v in m.items()}
+    slid = at(**{"mistforce_vs_E": -0.9, "R.old_vs_E": -4.3})
+    sound = at(**{"mistforce_vs_E": -2.6, "R.old_vs_E": -3.0})
+    lopsided = at(**{"mistforce_vs_E": -3.4, "R.old_vs_E": -0.1})
+    assert max((slid, sound, lopsided), key=lambda s: standing(s, "empire", "mistforce")) is sound
+    assert standing(at(R_vs_monoforce=5.0, **{"R_vs_E.old": 2.0}), "rebel", "monoforce") == 2.0
+    assert standing(at(R_vs_monoforce=5.0), "rebel", "monoforce") == 5.0
