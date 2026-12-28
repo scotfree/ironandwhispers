@@ -42,6 +42,8 @@ BOTS = {
     '1014378': {'insurgency': 'gpt'},
     # Counterforce, against the `cf3` rebel GPT, which `cf8` replaced on 2026-12-28.
     '1026027': None,
+    # The same table rules against `cf8`, the day it shipped: None once other weights do.
+    '1025648': {'insurgency': 'gpt'},
 }
 
 

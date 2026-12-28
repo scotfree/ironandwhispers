@@ -284,6 +284,8 @@ Empire GPT's do (1.52). So there is no sign yet of "it
 will work out nearby troops for itself".
 **The pair on BGA since 2026-12-28 is `cf8-rebel` and `cf7-empire-best`**, a few milliseconds a turn in PHP. They are close to level: the
 rebels win 55% of 300 PHP games (54% in the simulator), the Empire beats MistForce 60%, the rebels beat MonoForce 99%.
+**A person beat that rebel 21-10 the same day** (table 1025648), marching more than three troops in 9 of 12 turns, up to ten.
+The Empire GPT cannot: `MOVE_SLOTS` is three single-troop marches, a possible reason `cf8`'s Empire did not improve. Untested.
 `Gpt::rebelTurn` plays only the `pair` encoding under Counterforce and `Gpt::empireTurn` only `t3fit`; `gpt.export_weights` refuses others. **`notebooks/gpt_inside.ipynb`** draws the weights, token
 meanings, map test, attention and habits through all four runs; edit the `.md` and re-execute.
 
