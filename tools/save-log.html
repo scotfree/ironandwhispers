@@ -50,9 +50,7 @@ The log downloads as <code>&lt;table&gt;.json</code>. On any other Studio page i
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([JSON.stringify(log, null, 1) + '\n'], { type: 'application/json' }));
         link.download = table + '.json';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+        link.click();       // never added to the page: BGA follows any link clicked in it ("Page not found")
         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     } catch (e) {
         alert('Log not saved: ' + e.message);
