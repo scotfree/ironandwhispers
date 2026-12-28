@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save a BGA log</title>
+<style>
+    body { font: 17px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 3rem auto; padding: 0 16px; color: #222; background: #fff; }
+    #button { display: inline-block; padding: .5rem 1rem; border-radius: 8px; background: #5b3a8c; color: #fff; text-decoration: none; }
+    textarea { width: 100%; height: 5rem; box-sizing: border-box; font: 12px monospace; }
+</style>
+<h1>Save a BGA log</h1>
+<p>Drag this to your bookmarks bar, once: <a id="button">Save BGA log</a></p>
+<p>Then, on any Studio page for a table (the game itself, or its results page), click the bookmark.
+The log downloads as <code>&lt;table&gt;.json</code>. On any other Studio page it asks for the table number.</p>
+<p>If dragging does not work, make a bookmark by hand and paste this as its address:</p>
+<textarea id="address" readonly onclick="this.select()"></textarea>
+
+<!--
+    Runs inside the BGA page, so the browser supplies the login and nobody
+    handles a cookie. It asks for what tools/fetch-log.py asks for, the same way:
+    the request token is read out of the table's own page. It talks to
+    the Studio and nothing else.
+-->
+<script id="source" type="text/plain">
+(async () => {
+    try {
+        if (location.hostname !== 'studio.boardgamearena.com') {
+            throw new Error('open a page on studio.boardgamearena.com first');
+        }
+        const table = (location.href.match(/[?&#;]table=(\d+)/) || [])[1]
+            || (prompt('Table number?') || '').trim();
+        if (!table) return;
+        if (!/^\d+$/.test(table)) throw new Error(table + ' is not a table number');
+
+        const page = await (await fetch('/tableview?table=' + table, { credentials: 'include' })).text();
+        const token = (page.match(/requestToken["']?\s*:\s*["']([^"']+)["']/) || [])[1];
+        if (!token) throw new Error('no request token on the table page: are you logged in?');
+
+        const reply = await fetch('/archive/archive/logs.html?table=' + table + '&translated=true', {
+            credentials: 'include',
+            headers: { 'X-Request-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        const text = await reply.text();
+        let log;
+        try { log = JSON.parse(text); }
+        catch (e) { throw new Error('BGA sent a page instead of a log (status ' + reply.status + ')'); }
+        if (String(log.status) !== '1') throw new Error('BGA refused: ' + (log.error || 'unknown error'));
+        if (!log.data || !log.data.logs || !log.data.logs.length) throw new Error('the log is empty');
+
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(log, null, 1) + '\n'], { type: 'application/json' }));
+        link.download = table + '.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch (e) {
+        alert('Log not saved: ' + e.message);
+    }
+})();
+</script>
+<script>
+    const address = 'javascript:' + encodeURIComponent(document.getElementById('source').textContent.trim());
+    document.getElementById('button').href = address;
+    document.getElementById('address').value = address;
+</script>
+</html>

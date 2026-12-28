@@ -763,7 +763,8 @@ one map, and they were trained with option 103 on. Shipped weights (second set, 
 the final checkpoints; `gpt/RESULTS.md` has the tables. Measured in PHP self-play, 300 games: the rebel
 GPT beats MonoLoc 21.5 to 4.3 (99%), the Empire GPT edges Mist2 by 0.8 a game, and GPT against GPT is
 level. The Empire barely improves with more training or width; its limit looks like how few of the
-choices MonoLoc leaves to the model. A real game against either is checked with `sim.replay logs/<table>.json --compare
+choices MonoLoc leaves to the model. **Logs are saved with the bookmark in `tools/save-log.html`** (2026-12-28), clicked on the table's Studio page; the file goes in `logs/`.
+A real game against either is checked with `sim.replay logs/<table>.json --compare
 --insurgency-bot gpt` (or `--empire-bot gpt`): the GPT's turns must match exactly, which is parity on
 a real game, and a person's turns show beside what the bot would have done. `sim/` imports `gpt/` only
 there, lazily, so the simulator still runs without it.

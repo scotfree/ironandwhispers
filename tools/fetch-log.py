@@ -4,6 +4,9 @@ Download a Studio game's notification log, for replaying in the simulator.
 
     python3 tools/fetch-log.py 972791 [972800 ...]
 
+**tools/save-log.html is easier**: a bookmark that saves the same file from inside
+the Studio page, with no cookie to copy. This script is for fetching several at once.
+
 Each table is saved to logs/<table>.json exactly as BGA returns it: the same
 endpoint the replay viewer uses, carrying every notification the game sent.
 It is what gets hand-copied out of the game log for issue #18 today, as data
