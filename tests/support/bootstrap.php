@@ -14,6 +14,7 @@ require_once $root . '/modules/php/Scenario.php';
 require_once $root . '/modules/php/Rules.php';
 require_once $root . '/modules/php/Board.php';
 require_once $root . '/modules/php/Bots.php';
+require_once $root . '/modules/php/BotCode.php';
 require_once $root . '/modules/php/GptWeights.php';
 require_once $root . '/modules/php/Gpt.php';
 require_once $root . '/modules/php/GptChooser.php';

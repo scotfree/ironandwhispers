@@ -638,8 +638,11 @@ class Game extends \Bga\GameFramework\Table
      *
      * @param array<string, int[]> $placements town id => card ids, in the order
      *                                         they go onto the pile (last on top)
+     * @param ?array $bot which bot is playing, for the log: `botLabel`
      */
-    public function applyInsurgencyTurn(array $placements, ?string $resolve, int $actorId): void
+    public function applyInsurgencyTurn(
+        array $placements, ?string $resolve, int $actorId, ?array $bot = null,
+    ): void
     {
         // Resolution happens first, against the board as the Empire left it
         // (Decision 4). A person has already taken theirs in the Resolve state
@@ -708,6 +711,7 @@ class Game extends \Bga\GameFramework\Table
             'player_id' => $actorId,
             'count' => count($hand),
             'cards' => $placed,
+            'bot' => $bot,          // not shown: for whoever reads the log
         ]);
 
         $this->setToMove(Rules::EMPIRE);
@@ -732,6 +736,7 @@ class Game extends \Bga\GameFramework\Table
         array $disband,
         int $actorId,
         bool $chooseLosses = false,
+        ?array $bot = null,
     ): void {
         // Resolution happens first (Decision 4): no marching in and cashing
         // out on arrival. What you commit has to survive a reply. A person has
@@ -829,6 +834,7 @@ class Game extends \Bga\GameFramework\Table
             // Not shown: where the Empire would rather lose troops, so a log of
             // the game can be replayed exactly.
             'disband' => $disband,
+            'bot' => $bot,
         ]);
 
         $looked = $this->empireLooks($towns, $plan['arrivals'], $actorId);
@@ -1082,6 +1088,7 @@ class Game extends \Bga\GameFramework\Table
             $side,
             $this->botTurn($side, $this->empireBot(), $this->insurgencyBot()),
             $this->playerIdForSide($side),
+            $this->botLabel($side, $this->empireBot(), $this->insurgencyBot()),
         );
     }
 
@@ -1106,9 +1113,10 @@ class Game extends \Bga\GameFramework\Table
      */
     public function playZombieTurn(string $side, int $playerId, bool $mayResolve): void
     {
-        $turn = $this->scenario()->counterforce
-            ? $this->botTurn($side, self::BOT_MONOFORCE, self::REBEL_MISTFORCE)
-            : $this->botTurn($side, self::BOT_MONOLOC, self::REBEL_MIST2);
+        $bots = $this->scenario()->counterforce
+            ? [self::BOT_MONOFORCE, self::REBEL_MISTFORCE]
+            : [self::BOT_MONOLOC, self::REBEL_MIST2];
+        $turn = $this->botTurn($side, ...$bots);
         if (!$mayResolve) {
             $intended = $turn['resolve'];
             $turn['resolve'] = null;
@@ -1129,7 +1137,7 @@ class Game extends \Bga\GameFramework\Table
                 }
             }
         }
-        $this->applyBotTurn($side, $turn, $playerId);
+        $this->applyBotTurn($side, $turn, $playerId, $this->botLabel($side, ...$bots));
     }
 
     /** @param array<string, int> $counts */
@@ -1171,11 +1179,58 @@ class Game extends \Bga\GameFramework\Table
         };
     }
 
+    /**
+     * Which bot takes this side's turn, and which version of it, for the game log.
+     *
+     * The table's options are not in a log, so without this nobody reading one
+     * can tell what was played against. The names are the simulator's
+     * (sim/bots.py), which `sim.replay` looks them up by.
+     *
+     * @return array{name: string, code: string, weights: ?string} `code` is the
+     *         stamp of the bots' code, `weights` a GPT's trained model and the
+     *         day it was exported
+     */
+    private function botLabel(string $side, int $empireBot, int $insurgencyBot): array
+    {
+        $counterforce = $this->scenario()->counterforce;
+        $weights = null;
+        if ($side === Rules::INSURGENCY) {
+            $name = match ($insurgencyBot) {
+                self::REBEL_HEURISTIC => 'heuristic',
+                self::REBEL_MIST2 => 'mist2',
+                self::REBEL_GPT => 'gpt',
+                self::REBEL_MISTFORCE => 'mistforce',
+                default => 'mist',
+            };
+            if ($name === 'gpt') {
+                $weights = $counterforce ? GptWeights::REBEL_COUNTERFORCE : GptWeights::REBEL;
+            }
+        } else {
+            $name = match ($empireBot) {
+                self::BOT_HEURISTIC => 'heuristic',
+                self::BOT_GLOB2 => 'glob2',
+                self::BOT_MONOLITH => 'monolith',
+                self::BOT_MONOLOC => 'monoloc',
+                self::BOT_GPT => 'gpt',
+                self::BOT_MONOFORCE => 'monoforce',
+                default => 'glob',
+            };
+            if ($name === 'gpt') {
+                $weights = $counterforce ? GptWeights::EMPIRE_COUNTERFORCE : GptWeights::EMPIRE;
+            }
+        }
+        return [
+            'name' => $name,
+            'code' => BotCode::STAMP,
+            'weights' => $weights === null ? null : "{$weights['source']} {$weights['exported']}",
+        ];
+    }
+
     /** Apply a bot's turn through the same methods a person's goes through. */
-    private function applyBotTurn(string $side, array $turn, int $actorId): void
+    private function applyBotTurn(string $side, array $turn, int $actorId, array $bot): void
     {
         if ($side === Rules::INSURGENCY) {
-            $this->applyInsurgencyTurn($turn['placements'], $turn['resolve'], $actorId);
+            $this->applyInsurgencyTurn($turn['placements'], $turn['resolve'], $actorId, $bot);
             return;
         }
 
@@ -1185,6 +1240,7 @@ class Game extends \Bga\GameFramework\Table
             $turn['resolve'],
             $turn['disband'] ?? [],
             $actorId,
+            bot: $bot,
         );
     }
 

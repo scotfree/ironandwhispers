@@ -74,6 +74,9 @@ class Decision:
     by_bot: bool
     before: GameState
     turn: InsurgencyTurn | EmpireTurn
+    # Which bot played it, as Game::botLabel wrote it: name, code, weights. None for a
+    # person, and for every log before 2026-12-28.
+    bot: dict | None = None
 
 
 @dataclass
@@ -186,6 +189,7 @@ class _Replayer:
         self.disband: dict[str, int] = {}
         self.disband_logged = False     # nothing named is not the same as not recorded
         self.actor: int | None = None
+        self.bot: dict | None = None
         self.troops_after: dict[str, int] | None = None
         self.starving_after: dict[str, int] | None = None
         self.started = False
@@ -209,6 +213,7 @@ class _Replayer:
             elif kind == 'cardsPlaced':
                 self._expect(Side.INSURGENCY, kind)
                 self.actor = int(args['player_id'])
+                self.bot = args.get('bot')
                 self.placements = {town: [int(i) for i in ids]
                                    for town, ids in (args['cards'] or {}).items()}
                 self._finish_insurgency_turn()
@@ -216,6 +221,7 @@ class _Replayer:
             elif kind == 'empireMoved':
                 self._expect(Side.EMPIRE, kind)
                 self.actor = int(args['player_id'])
+                self.bot = args.get('bot')
                 self.produce = _counts(args.get('produced'))
                 self.moves = [(m['from'], m['to'], int(m['count'])) for m in args.get('moves', [])]
                 self.troops_after = _counts(args['troops'])
@@ -288,7 +294,7 @@ class _Replayer:
             round=round_number, side=side,
             by_bot=self.actor == BOT_PLAYER_ID if self.actor is not None
                    else self._side_is_bot(side),
-            before=before, turn=turn,
+            before=before, turn=turn, bot=self.bot,
         ))
 
         if side is Side.INSURGENCY:
@@ -450,6 +456,19 @@ def roads(turn: EmpireTurn) -> dict[tuple[str, str], int]:
     return out
 
 
+def shipped_weights(side: Side, scenario: Scenario) -> str:
+    """The GPT weights in gpt/weights/ as `Game::botLabel` names them."""
+    from gpt.export_weights import WEIGHTS
+    name = ('empire' if side is Side.EMPIRE else 'rebel') + ('_counterforce' if scenario.counterforce else '')
+    record = json.loads((WEIGHTS / f'{name}.json').read_text())
+    return f"{record['source']} {record['exported']}"
+
+
+def bots_that_played(result: Replay) -> dict[Side, dict]:
+    """The bot each side's turns were stamped with, where the log says."""
+    return {d.side: d.bot for d in result.decisions if d.bot}
+
+
 def describe(decision: Decision, turn) -> str:
     """A turn in plain words, with cards named by value so two can be compared."""
     state = decision.before
@@ -487,8 +506,10 @@ def main() -> None:
     parser.add_argument('logs', nargs='+')
     parser.add_argument('--compare', action='store_true',
                         help='print what the bots would have done at every turn')
-    parser.add_argument('--empire-bot', default='glob2', choices=sorted(EMPIRE_BOTS) + [GPT])
-    parser.add_argument('--insurgency-bot', default='mist2', choices=sorted(INSURGENCY_BOTS) + [GPT])
+    parser.add_argument('--empire-bot', choices=sorted(EMPIRE_BOTS) + [GPT],
+                        help='default: the bot the log names, or glob2')
+    parser.add_argument('--insurgency-bot', choices=sorted(INSURGENCY_BOTS) + [GPT],
+                        help='default: the bot the log names, or mist2')
     args = parser.parse_args()
 
     for path in args.logs:
@@ -496,13 +517,19 @@ def main() -> None:
         empire, rebels = result.logged_scores[Side.EMPIRE], result.logged_scores[Side.INSURGENCY]
         print(f'{path}: table {result.table}, {len(result.decisions)} turns, '
               f'Empire {empire} - Rebels {rebels} ({result.end_reason}); replay agrees')
+        played = bots_that_played(result)
+        for side, bot in played.items():
+            print(f"  {side.value} bot: {bot['name']}, code {bot['code']}"
+                  + (f", weights {bot['weights']}" if bot['weights'] else ''))
         if not args.compare:
             continue
 
+        empire_bot = args.empire_bot or played.get(Side.EMPIRE, {}).get('name', 'glob2')
+        rebel_bot = args.insurgency_bot or played.get(Side.INSURGENCY, {}).get('name', 'mist2')
         agree = Counter()
         for decision in result.decisions:
-            bot = bot_turn(decision, args.empire_bot, args.insurgency_bot)
-            who = 'bot ' if decision.by_bot else 'human'
+            bot = bot_turn(decision, empire_bot, rebel_bot)
+            who = 'bot ' if decision.by_bot or decision.bot else 'human'
             match = same(decision, decision.turn, bot)
             agree[(who, match)] += 1
             mark = '=' if match else '≠'

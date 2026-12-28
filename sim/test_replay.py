@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from .engine import Side
-from .replay import ReplayMismatch, bot_turn, load, replay, same
+from .replay import GPT, ReplayMismatch, bot_turn, load, replay, same, shipped_weights
 
 LOGS = sorted((Path(__file__).resolve().parent.parent / 'logs').glob('*.json'))
 
@@ -34,8 +34,8 @@ def test_every_log_replays_to_the_score_the_server_gave(path):
     assert result.final.scores == result.logged_scores
 
 
-# Which bot played, where it was not the default Glob2 / Mist2. The log does
-# not say: the bot is a game option, and options are not in the notifications.
+# Which bot played, where it was not the default Glob2 / Mist2, for logs before
+# 2026-12-28. Later ones say so themselves (`Decision.bot`) and need no entry.
 BOTS = {
     # The rebel GPT with the weights of 882d0df. `gpt` means the weights in gpt/weights/ now, so
     # exporting new ones fails this entry: set it to None then, as the game was not played with them.
@@ -78,6 +78,11 @@ def test_a_bot_turn_in_a_real_game_is_what_the_simulator_bot_would_play(path):
     if bots is None:
         pytest.skip('played against GPT weights that no longer ship')
     for decision in bot_turns:
+        if decision.bot:
+            bots = {decision.side.value: decision.bot['name']}
+            if (decision.bot['name'] == GPT and decision.bot['weights']
+                    != shipped_weights(decision.side, decision.before.scenario)):
+                pytest.skip('played against GPT weights that no longer ship')
         assert plays_like(decision, bots), (
             f'R{decision.round} {decision.side.value}: the PHP bot and the simulator bot disagree')
 
@@ -154,4 +159,6 @@ def test_a_php_game_between_the_shipped_gpts_replays_turn_for_turn():
     result = load(LOGS[0].parent.parent / 'tests' / 'fixtures' / 'counterforce_gpt_log.json')
     assert result.final.stats['troops_starved'] > 0
     for decision in result.decisions:
+        assert decision.bot['name'] == GPT
+        assert decision.bot['weights'] == shipped_weights(decision.side, decision.before.scenario)
         assert plays_like(decision, {'empire': 'gpt', 'insurgency': 'gpt'}), f'R{decision.round} {decision.side.value}'

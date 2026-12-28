@@ -764,6 +764,9 @@ the final checkpoints; `gpt/RESULTS.md` has the tables. Measured in PHP self-pla
 GPT beats MonoLoc 21.5 to 4.3 (99%), the Empire GPT edges Mist2 by 0.8 a game, and GPT against GPT is
 level. The Empire barely improves with more training or width; its limit looks like how few of the
 choices MonoLoc leaves to the model. **Logs are saved with the bookmark in `tools/save-log.html`** (2026-12-28), clicked on the table's Studio page; the file goes in `logs/`.
+**Every bot turn names its bot in the log** (`Game::botLabel`, on `cardsPlaced` and `empireMoved`): its name, a stamp of the bots'
+code and a GPT's weights. `sim.replay` prints it and compares against it; `node tools/bot-code.mjs --find <stamp>` gives the commit.
+It can be read in a log by anyone at the table, so nothing about a hand may go in it.
 A real game against either is checked with `sim.replay logs/<table>.json --compare
 --insurgency-bot gpt` (or `--empire-bot gpt`): the GPT's turns must match exactly, which is parity on
 a real game, and a person's turns show beside what the bot would have done. `sim/` imports `gpt/` only
