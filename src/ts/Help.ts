@@ -9,7 +9,7 @@
  */
 import { BoardView } from "./BoardView";
 import { presenceHtml } from "./presence";
-import { primerEmpire, primerEmpireTies, primerCounterforce, primerHold, primerLocations, primerRebels } from "./primers.generated";
+import { primerEmpire, primerEmpireStart, primerCounterforce, primerHold, primerLocations, primerRebels } from "./primers.generated";
 
 /**
  * The player's manual, served from the game's own folder.
@@ -446,12 +446,12 @@ export class Help {
         // rather than fetched, and the generated form keeps the literal inside
         // `_()` so BGA can still translate it.
         //
-        // The Empire's start card says only what the Empire does. Ties and the
+        // The Empire's start card has a shorter text of its own. Ties and the
         // table's options are in the column's copy, which stays on screen.
         const brief = side === 'empire' && where === 'start';
         const summary = this.withIcons((rebel
             ? primerRebels().replace('${hand}', String(this.scenario.handSize))
-            : primerEmpire() + (brief ? '' : primerEmpireTies()))
+            : (brief ? primerEmpireStart() : primerEmpire()))
             + (brief ? '' : (this.locationValue ? primerLocations() : '')
                 + (this.counterforce ? primerCounterforce() : '')
                 + (this.rebelsHold ? primerHold().replace('${hand}', String(this.scenario.handSize)) : '')));
