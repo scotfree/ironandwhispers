@@ -37,11 +37,11 @@ def test_every_log_replays_to_the_score_the_server_gave(path):
 # Which bot played, where it was not the default Glob2 / Mist2. The log does
 # not say: the bot is a game option, and options are not in the notifications.
 BOTS = {
-    # The rebel GPT with the weights of 882d0df. `gpt` means the weights in gpt/weights/ now,
-    # so exporting new ones fails this entry: drop it then, as the game was not played with them.
+    # The rebel GPT with the weights of 882d0df. `gpt` means the weights in gpt/weights/ now, so
+    # exporting new ones fails this entry: set it to None then, as the game was not played with them.
     '1014378': {'insurgency': 'gpt'},
-    # Counterforce, so the `cf3` weights: the same goes for `rebel_counterforce.json`.
-    '1026027': {'insurgency': 'gpt'},
+    # Counterforce, against the `cf3` rebel GPT, which `cf8` replaced on 2026-12-28.
+    '1026027': None,
 }
 
 
@@ -75,6 +75,8 @@ def test_a_bot_turn_in_a_real_game_is_what_the_simulator_bot_would_play(path):
     if not bot_turns:
         pytest.skip('two people played this one: no bot turn to compare')
     bots = BOTS.get(path.stem, {})
+    if bots is None:
+        pytest.skip('played against GPT weights that no longer ship')
     for decision in bot_turns:
         assert plays_like(decision, bots), (
             f'R{decision.round} {decision.side.value}: the PHP bot and the simulator bot disagree')
@@ -141,3 +143,15 @@ def test_a_whole_counterforce_game_from_the_php_replays():
     assert result.final.scenario.counterforce and not result.final.scenario.final_settling
     assert result.final.stats["locations_retaken"] > 0
     assert result.final.scores == result.logged_scores
+
+
+def test_a_php_game_between_the_shipped_gpts_replays_turn_for_turn():
+    """`php tests/dump_log.php gpt gpt 8 counterforce`; regenerate it with new GPT weights.
+
+    Seed 8 because an army starves in it and is still short afterwards, where the
+    replay once took "no losses named" for "losses not recorded".
+    """
+    result = load(LOGS[0].parent.parent / 'tests' / 'fixtures' / 'counterforce_gpt_log.json')
+    assert result.final.stats['troops_starved'] > 0
+    for decision in result.decisions:
+        assert plays_like(decision, {'empire': 'gpt', 'insurgency': 'gpt'}), f'R{decision.round} {decision.side.value}'

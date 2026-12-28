@@ -2,8 +2,8 @@
 
     sim/.venv/bin/python -m gpt.export_weights rebel  gpt/runs/sp30c/rebel_best.json
     sim/.venv/bin/python -m gpt.export_weights empire gpt/runs/sp30c/empire_best.json
-    sim/.venv/bin/python -m gpt.export_weights rebel-counterforce  gpt/checkpoints/cf3-rebel.json
-    sim/.venv/bin/python -m gpt.export_weights empire-counterforce gpt/checkpoints/cf3-empire.json
+    sim/.venv/bin/python -m gpt.export_weights rebel-counterforce  gpt/checkpoints/cf8-rebel.json
+    sim/.venv/bin/python -m gpt.export_weights empire-counterforce gpt/checkpoints/cf7-empire-best.json
     npm run build    # compiles gpt/weights/*.json into modules/php/GptWeights.php
 
 Checkpoints live in the gitignored `gpt/runs/`; what ships is copied into
@@ -41,6 +41,11 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
     scenario = load_scenario(checkpoint.get("scenario", "baseline"), **checkpoint.get("overrides", {}))
     if scenario.counterforce is not side.endswith("-counterforce"):
         raise SystemExit(f"{checkpoint_path} was not trained under the rules {side} plays")
+    # The PHP plays one kind of model a side under Counterforce, and would misread any other.
+    if side == "rebel-counterforce" and model.get("encoding") != "pair":
+        raise SystemExit("only the pair encoding is ported to PHP for the Counterforce rebels")
+    if side == "empire-counterforce" and checkpoint.get("arch") != "t3fit":
+        raise SystemExit("only t3fit is ported to PHP for the Counterforce Empire")
     if side.startswith("rebel"):
         config = rebel_config(scenario, **model)
         vocab = rebel_vocabulary(scenario, config["encoding"])

@@ -221,7 +221,8 @@ One option sets two switches, `counterforce` and `final_settling: false`, becaus
 the bots were trained and measured under. `Game::scenario()` lays options 103, 104 and 107 over the
 scenario (`Scenario::load($id, $overrides)`, the simulator's `load_scenario(**overrides)`), so
 rules, bots and statistics read one answer. The bots for it are MonoForce (101 value 6), MistForce
-(102 value 4) and the GPT entries, which switch to `cf3`'s weights under the option:
+(102 value 4) and the GPT entries, which switch to other weights under the option (`cf3` until 2026-12-28, now the
+`cf8` rebel and `cf7-empire-best`):
 `gpt/weights/*_counterforce.json`, where the Empire is GPT Empire-T3 (`Gpt::empireTurn`), a whole
 turn of its own rather than MonoLoc steered. Zombies play MonoForce and MistForce there. The older
 bots play legally but treat a won town as settled; the PHP Heuristic pair does too, where the
@@ -280,21 +281,22 @@ Nothing tells it which locations touch, and after seven hours its choices still 
 than shuffled maps would give (1.14 against a band of 0.74-1.33, and 1.03-1.41 on fresh positions). The test is weak for the
 rebels: MistForce, which does use the map, scores 1.34-1.63 and is outside its band only half the time. The
 Empire GPT's do (1.52). So there is no sign yet of "it
-will work out nearby troops for itself". On BGA it would need the encoding ported to `Gpt::rebelTurn`; the
-forward pass is about 13 ms a turn in PHP. **`notebooks/gpt_inside.ipynb`** draws the weights, token
+will work out nearby troops for itself".
+**The pair on BGA since 2026-12-28 is `cf8-rebel` and `cf7-empire-best`**, a few milliseconds a turn in PHP. They are close to level: the
+rebels win 55% of 300 PHP games (54% in the simulator), the Empire beats MistForce 60%, the rebels beat MonoForce 99%.
+`Gpt::rebelTurn` plays only the `pair` encoding under Counterforce and `Gpt::empireTurn` only `t3fit`; `gpt.export_weights` refuses others. **`notebooks/gpt_inside.ipynb`** draws the weights, token
 meanings, map test, attention and habits through all four runs; edit the `.md` and re-execute.
 
 **Self-play's exploration bonus counts from the start of each run** (2026-12-26). It used to fade
 over a model's first 400 steps ever, so a resumed Empire trained both Counterforce runs with none.
-`t3fit` is the Empire GPT with `fitting_builds`; the shipped `cf3` weights are plain `t3`, and
-exporting a `t3fit` model needs that rule ported to `Gpt::empireTurn` first.
+`t3fit` is the Empire GPT with `fitting_builds`, `Gpt::fittingBuilds` in PHP.
 
 **`cf4` is the first Empire GPT to beat the best bots at Counterforce** (2026-12-26): 71% against
 MistForce and 72% against its own training partner, from a clone of the reinforcing MonoForce that
 managed 15% and 1%. It makes a threatened garrison certain in 40-57% of its chances where `cf3` did
 in 2-6%. The rebel GPT adapted as well, 82% against that MonoForce (a quarter of games level on points), by holding ground and
 starvation rather than battle. So with both sides trained the Empire is ahead by about 1.5 points,
-the reverse of `cf3`. The models are in `gpt/checkpoints/`; BGA still runs `cf3`.
+the reverse of `cf3`. The models are in `gpt/checkpoints/`.
 
 **Two faults in the Empire bots, found because that GPT farmed them** (2026-12-25), fixed in both
 engines. GlobEmpire's build, which every later Empire bot inherits, treated a factory whose

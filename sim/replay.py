@@ -184,6 +184,7 @@ class _Replayer:
         self.produce: dict[str, int] = {}
         self.moves: list[tuple[str, str, int]] = []
         self.disband: dict[str, int] = {}
+        self.disband_logged = False     # nothing named is not the same as not recorded
         self.actor: int | None = None
         self.troops_after: dict[str, int] | None = None
         self.starving_after: dict[str, int] | None = None
@@ -219,10 +220,11 @@ class _Replayer:
                 self.moves = [(m['from'], m['to'], int(m['count'])) for m in args.get('moves', [])]
                 self.troops_after = _counts(args['troops'])
                 self.disband = _counts(args.get('disband'))
+                self.disband_logged = 'disband' in args
                 self.started = True
 
             elif kind == 'troopsStarved':
-                if not self.disband:    # a log from before empireMoved carried it
+                if not self.disband_logged:    # a log from before empireMoved carried it
                     self.disband = _counts(args['losses'])
                 self.troops_after = _counts(args['troops'])
 
@@ -382,15 +384,16 @@ def plays_counterforce(notes: list[dict]) -> bool:
 
 
 def replay(log: dict, scenario: Scenario | None = None) -> Replay:
-    # claim_needs_presence off: the logs predate it, and the old rule is a
-    # superset of the new, so a newer log replays the same under it.
+    # claim_needs_presence only under Counterforce, which came after it: the
+    # other logs may predate it. The old rule is a superset of the new, so a
+    # newer log replays the same, but a bot asked about it may claim a pile of decoys.
     notes = notifications(log)
     counterforce = plays_counterforce(notes)
     scenario = scenario or load_scenario(
         'baseline', location_value=scores_locations(notes),
         # the option turns both on together; see Game::OPT_COUNTERFORCE
         counterforce=counterforce, final_settling=not counterforce,
-        claim_needs_presence=False)
+        claim_needs_presence=counterforce)
     replayer = _Replayer(log, scenario)
     replayer.run()
 
@@ -439,6 +442,14 @@ def gpt_bot(side: Side, scenario: Scenario):
     return shipped_bot('empire' if side is Side.EMPIRE else 'rebel', scenario)
 
 
+def roads(turn: EmpireTurn) -> dict[tuple[str, str], int]:
+    """Troops by road: the Empire GPT marches one at a time, and a log records the total."""
+    out: dict[tuple[str, str], int] = {}
+    for src, dst, n in turn.moves:
+        out[src, dst] = out.get((src, dst), 0) + n
+    return out
+
+
 def describe(decision: Decision, turn) -> str:
     """A turn in plain words, with cards named by value so two can be compared."""
     state = decision.before
@@ -452,7 +463,7 @@ def describe(decision: Decision, turn) -> str:
     else:
         for town, n in sorted(turn.produce.items()):
             parts.append(f'build {n} {town}')
-        for src, dst, n in sorted(turn.moves):
+        for (src, dst), n in sorted(roads(turn).items()):
             parts.append(f'{n} {src}>{dst}')
     return ', '.join(parts) or 'nothing'
 
@@ -468,7 +479,7 @@ def same(decision: Decision, a, b) -> bool:
         return False
     if isinstance(a, InsurgencyTurn):
         return describe(decision, a) == describe(decision, b)
-    return dict(a.produce) == dict(b.produce) and sorted(a.moves) == sorted(b.moves)
+    return dict(a.produce) == dict(b.produce) and roads(a) == roads(b)
 
 
 def main() -> None:

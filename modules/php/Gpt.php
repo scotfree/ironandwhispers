@@ -5,10 +5,11 @@
  * Ported from gpt/ in the repository, which is the specification:
  *
  *  - `Gpt::logits` is `karpathy_numpy.gpt` — one token at a time with a key/value
- *    cache, no training, nothing but loops over plain arrays. At ~1,500
- *    weights a decision is a few thousand multiplications.
+ *    cache, no training, nothing but loops over plain arrays. The largest,
+ *    the 10,000-weight Counterforce rebels, takes a few hundredths of a second.
  *  - `Gpt::rebelTurn` is `gpt/policy.py`'s `GptPolicy.choose` with the encoding
- *    of `gpt/encoding.py`: the board and the hand as twenty tokens, then the
+ *    of `gpt/encoding.py`: the board and the hand as tokens, one a town or
+ *    two under Counterforce, then the
  *    resolution and one placement per card, each fed back in before the next.
  *  - `GptChooser` is `gpt/empire_policy.py`'s `EmpireChooser`, the Empire's
  *    resolution, claims and army destination, for `Bots::gptEmpireTurn` — which
@@ -187,15 +188,29 @@ final class Gpt
     private const REBEL_PRESENCE_BINS = 4;
     private const REBEL_TROOP_BINS = 4;
     private const REBEL_HAND_BINS = 4;
-    /** Under Counterforce a town's token is (holder, presence, troops), presence in finer bins. */
-    private const COUNTERFORCE_BINS = 6;
+    /** The Counterforce rebels count exactly to 6, with one bin for 7 and up. */
+    private const PAIR_BINS = 8;
 
-    /** The town token both sides use under Counterforce: HOLDERS is (nobody, Empire, rebels). */
-    private static function counterforceToken(array $town, int $presence, int $troops): int
+    /** Who holds a town, as `HOLDERS` numbers them: nobody, the Empire, the rebels. */
+    private static function holder(array $town): int
     {
-        $holder = !$town['resolved'] ? 0 : ($town['winner'] === Rules::EMPIRE ? 1 : 2);
-        return ($holder * self::COUNTERFORCE_BINS + self::bin($presence, self::COUNTERFORCE_BINS))
-            * self::REBEL_TROOP_BINS + self::bin($troops, self::REBEL_TROOP_BINS);
+        return !$town['resolved'] ? 0 : ($town['winner'] === Rules::EMPIRE ? 1 : 2);
+    }
+
+    /**
+     * The Counterforce rebels' two tokens for a town, `encoding.PairVocabulary`:
+     * (holder, card presence), then (troops, how strong the pile looks to the Empire).
+     *
+     * @return int[]
+     */
+    private static function pairTokens(Scenario $scenario, array $town): array
+    {
+        $bins = self::PAIR_BINS;
+        $troops = Rules::troopPresence((int) $town['troops'], $scenario->unitPresence());
+        return [
+            self::holder($town) * $bins + self::bin(Rules::cardPresence($town), $bins),
+            3 * $bins + self::bin($troops, $bins) * $bins + self::bin(Bots::globWorstCase($scenario, $town), $bins),
+        ];
     }
 
     /**
@@ -216,19 +231,18 @@ final class Gpt
 
         // Vocabulary layout, as encoding.Vocabulary builds it.
         $townStates = $counterforce
-            ? 3 * self::COUNTERFORCE_BINS * self::REBEL_TROOP_BINS
+            ? 3 * self::PAIR_BINS + self::PAIR_BINS ** 2
             : self::REBEL_PRESENCE_BINS * self::REBEL_TROOP_BINS;
-        $resolvedEmpire = $townStates;
+        $resolvedEmpire = $townStates;          // the ordinary rules only: a pair says who holds it
         $resolvedRebels = $townStates + 1;
-        $handBase = $townStates + 2;
+        $handBase = $townStates + ($counterforce ? 0 : 2);
         $pad = $handBase + self::REBEL_HAND_BINS;
 
         $prompt = [(int) $vocab['bos']];
         foreach ($townIds as $townId) {
             $town = $towns[$townId];
             if ($counterforce) {
-                $prompt[] = self::counterforceToken($town, Rules::cardPresence($town),
-                    Rules::troopPresence((int) $town['troops'], $scenario->unitPresence()));
+                array_push($prompt, ...self::pairTokens($scenario, $town));
                 continue;
             }
             if ($town['resolved']) {
@@ -293,10 +307,15 @@ final class Gpt
 
     /** How many single-troop marches it may make in a turn. */
     private const EMPIRE_MOVE_SLOTS = 3;
+    private const EMPIRE_WORST_BINS = 6;
+    private const EMPIRE_TROOP_BINS = 4;
 
     /**
-     * The Counterforce Empire GPT's whole turn: a resolution, a build to
-     * capacity everywhere, then up to three single-troop marches.
+     * The Counterforce Empire GPT's whole turn: a resolution, up to three
+     * single-troop marches, and the builds those marches leave worth making.
+     *
+     * The marches are chosen as if every factory builds, so a new troop may
+     * march; `fittingBuilds` then says which factories do.
      *
      * Unlike `Bots::gptEmpireTurn` nothing here is MonoLoc's: every choice is
      * the model's. The marches are chosen on the board as the resolution left
@@ -320,11 +339,10 @@ final class Gpt
 
         $logits = $gpt->feed((int) $vocab['bos']);
         foreach ($townIds as $townId) {
-            $logits = $gpt->feed(self::counterforceToken(
-                $towns[$townId],
-                Bots::globWorstCase($scenario, $towns[$townId]),
-                (int) $towns[$townId]['troops'],
-            ));
+            $town = $towns[$townId];
+            $worst = self::bin(Bots::globWorstCase($scenario, $town), self::EMPIRE_WORST_BINS);
+            $logits = $gpt->feed((self::holder($town) * self::EMPIRE_WORST_BINS + $worst) * self::EMPIRE_TROOP_BINS
+                + self::bin((int) $town['troops'], self::EMPIRE_TROOP_BINS));
         }
 
         // 1. resolve, or decline to
@@ -346,13 +364,10 @@ final class Gpt
             $board = Rules::applyResolution($board, $resolve, $outcome['winner']);
         }
 
-        // 2. build to capacity: not a decision, so not a token
-        $produce = [];
-        foreach (Rules::productionSites($board, $scenario->productionCost) as $site) {
-            $produce[$site] = Rules::productionCapacity($board, $site, $scenario->productionCost);
-        }
-        foreach ($produce as $site => $count) {
-            $board[$site]['troops'] += $count;
+        // 2. suppose every factory builds
+        $standing = $board;
+        foreach (Rules::productionSites($standing, $scenario->productionCost) as $site) {
+            $board[$site]['troops'] += Rules::productionCapacity($standing, $site, $scenario->productionCost);
         }
 
         // 3. the marches, each a from and a to
@@ -383,6 +398,70 @@ final class Gpt
             $moves[$road]['count']++;
         }
 
-        return ['produce' => $produce, 'moves' => array_values($moves), 'resolve' => $resolve, 'disband' => []];
+        $moves = array_values($moves);
+        return [
+            'produce' => self::fittingBuilds($scenario, $standing, $moves),
+            'moves' => $moves, 'resolve' => $resolve, 'disband' => [],
+        ];
+    }
+
+    /**
+     * Which factories build, once the marches are chosen: `fitting_builds` in
+     * gpt/empire_t3_policy.py.
+     *
+     * A factory builds if the marches need the troop, if the network it would
+     * join can feed it after the march, or if it is what keeps the factory
+     * itself from being taken. Building everywhere starved 5-12 troops a game.
+     *
+     * @param array<string, array> $standing the board after the resolution, before any building
+     * @param array<int, array{from: string, to: string, count: int}> $moves
+     * @return array<string, int>
+     */
+    private static function fittingBuilds(Scenario $scenario, array $standing, array $moves): array
+    {
+        $after = $standing;
+        $leaving = [];
+        foreach ($moves as $move) {
+            $leaving[$move['from']] = ($leaving[$move['from']] ?? 0) + $move['count'];
+            $after[$move['from']]['troops'] -= $move['count'];
+            $after[$move['to']]['troops'] += $move['count'];
+        }
+        $capacity = [];
+        foreach (Rules::productionSites($standing, $scenario->productionCost) as $site) {
+            $capacity[$site] = Rules::productionCapacity($standing, $site, $scenario->productionCost);
+        }
+
+        $produce = [];
+        foreach ($capacity as $site => $count) {
+            if (($leaving[$site] ?? 0) > $standing[$site]['troops']) {      // the new troop marches
+                $produce[$site] = $count;
+                $after[$site]['troops'] += $count;
+            }
+        }
+
+        $presence = $scenario->unitPresence();
+        foreach ($capacity as $site => $count) {
+            if (isset($produce[$site])) {
+                continue;
+            }
+            $garrison = (int) $after[$site]['troops'];
+            $worst = Bots::globWorstCase($scenario, $after[$site]);
+            if ($after[$site]['resolved'] && $after[$site]['winner'] === Rules::EMPIRE) {
+                $worst -= (int) $after[$site]['supply'];
+            }
+            if (($garrison + $count) * $presence < $worst) {
+                continue;                   // still beaten: a troop for nothing
+            }
+            // the network the troop would join, counting the factory in it even when empty
+            $joined = $after;
+            $joined[$site]['troops'] = max($garrison, 1);
+            $network = Rules::componentOf($joined, $site);
+            $spare = Rules::ceiling($after, $network, $scenario->supplyPerTroop) - Rules::troopsIn($after, $network);
+            if ($garrison * $presence < $worst || $spare >= $count) {
+                $produce[$site] = $count;
+                $after[$site]['troops'] += $count;
+            }
+        }
+        return $produce;
     }
 }

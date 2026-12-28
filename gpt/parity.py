@@ -15,7 +15,7 @@ drift in the forward pass shows up as a number before it shows up as a move.
 
 The Counterforce weights have a fixture each of their own, played and recorded
 under the rules game option 107 plays: `*_counterforce_parity.jsonl`. That
-Empire is GPT Empire-T3, a different policy from the ordinary one.
+Empire is GPT Empire-T3 with `fitting_builds` (`t3fit`), a different policy from the ordinary one.
 
 Regenerate after exporting new weights; it is the PHP that must move.
 """
@@ -74,7 +74,7 @@ def shipped_bot(side: str, scenario, rng: random.Random | None = None):
         return GptPolicy(config=config, vocab=rebel_vocabulary(scenario, config["encoding"]), hand_size=scenario.hand_size,
                          rng=rng, greedy=True)
     if scenario.counterforce:
-        return GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), rng=rng, greedy=True)
+        return GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), rng=rng, greedy=True, fit_builds=True)
     return ClaimingMonoLoc(EmpireChooser(config, empire_vocabulary(scenario), rng=rng, greedy=True), rng)
 
 
@@ -97,7 +97,7 @@ def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5)
     for g in range(games):
         rng = random.Random(seed + g)
         rebel = GptPolicy(config=rebel_cfg, vocab=rv, hand_size=scenario.hand_size, rng=rng)
-        empire = (GptEmpireT3Policy(config=empire_cfg, vocab=t3_vocabulary(scenario), rng=rng)
+        empire = (GptEmpireT3Policy(config=empire_cfg, vocab=t3_vocabulary(scenario), rng=rng, fit_builds=True)
                   if scenario.counterforce else
                   ClaimingMonoLoc(EmpireChooser(empire_cfg, empire_vocabulary(scenario), rng=rng), rng))
         state = new_game(scenario, rng)
@@ -134,7 +134,7 @@ def rebel_decision(config, scenario, state) -> dict:
 
 def empire_decision(config, scenario, state) -> dict:
     if scenario.counterforce:
-        policy = GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), greedy=True)
+        policy = GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), greedy=True, fit_builds=True)
         plan = policy.choose(state)
         # one troop a slot here; the PHP sends the same road once, with a count
         roads: dict[tuple[str, str], int] = {}
