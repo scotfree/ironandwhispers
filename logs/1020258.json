@@ -1,0 +1,3169 @@
+{
+ "status": 1,
+ "data": {
+  "logs": [
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "1",
+    "packet_type": "resend",
+    "move_id": "1",
+    "time": "1798498043",
+    "data": [
+     {
+      "uid": "6b32e6fb6854c",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 1,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 2,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 3,
+         "type": "influence1",
+         "presence": 1
+        }
+       ]
+      },
+      "synchro": 3,
+      "movePlayerIdForFireDlg": 0
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "2",
+    "packet_type": "resend",
+    "move_id": "1",
+    "time": "1798498043",
+    "data": [
+     {
+      "uid": "6b32e6fb63e2f",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "name": "gameSetup",
+       "type": "manager",
+       "description": "Game setup",
+       "descriptionmyturn": "",
+       "action": "stGameSetup",
+       "args": [],
+       "possibleactions": null,
+       "transitions": {
+        "": 2
+       },
+       "updateGameProgression": false,
+       "initialprivate": null,
+       "active_player": 2375193,
+       "reflexion": {
+        "total": {
+         "2375193": null
+        }
+       }
+      },
+      "movePlayerIdForFireDlg": 0
+     },
+     {
+      "uid": "6b32e6fb658fb",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": 2375193,
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": null
+        }
+       },
+       "updateGameProgression": 0
+      },
+      "movePlayerIdForFireDlg": 0
+     },
+     {
+      "uid": "6b32e6fb68536",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 57,
+       "handCount": 3,
+       "round": 1
+      },
+      "movePlayerIdForFireDlg": 0
+     },
+     {
+      "uid": "6b32e6fb68a2b",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 0
+     },
+     {
+      "uid": "6b32e6fb6ed9b",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": 2375193,
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": null
+        }
+       },
+       "updateGameProgression": 0
+      },
+      "movePlayerIdForFireDlg": 0
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "3",
+    "packet_type": "resend",
+    "move_id": "2",
+    "time": "1798498077",
+    "data": [
+     {
+      "uid": "6b32e71d80a2d",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 4,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 5,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 6,
+         "type": "influence0",
+         "presence": 0
+        }
+       ]
+      },
+      "synchro": 12,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "d9b9a25a-89c5-4de2-84cc-b8e4fd481390",
+      "h": "4c334f"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "4",
+    "packet_type": "resend",
+    "move_id": "2",
+    "time": "1798498077",
+    "data": [
+     {
+      "uid": "6b32e71d64243",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 1,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Belmar",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "4c334f"
+     },
+     {
+      "uid": "6b32e71d644a2",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 1,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Harrow",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d644ac",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "belmar": [
+         1,
+         2
+        ],
+        "harrow": [
+         3
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d66c05",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 147
+        }
+       },
+       "updateGameProgression": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d71227",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 1,
+       "town_id": "everlan",
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 0,
+       "troopPresence": 3,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "empire",
+       "declaredBy": "empire",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d72034",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 1,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d72249",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 1,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 2,
+       "from_label": "Everlan",
+       "to_label": "Belmar",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d72461",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 1,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "from_label": "Everlan",
+       "to_label": "Draymoor",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d72473",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "everlan",
+         "to": "belmar",
+         "count": 2
+        },
+        {
+         "from": "everlan",
+         "to": "draymoor",
+         "count": 1
+        }
+       ],
+       "troops": {
+        "ashford": 0,
+        "belmar": 3,
+        "coldwater": 0,
+        "draymoor": 1,
+        "everlan": 1,
+        "fenn": 0,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 0,
+        "kirn": 0,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d72913",
+      "type": "cardsRevealed",
+      "log": "T${turn}: ${player_name} turns ${count} cards face up in ${town_labels}",
+      "args": {
+       "turn": 1,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_labels": "Belmar",
+       "i18n": [
+        "town_labels"
+       ],
+       "revealed": {
+        "belmar": [
+         {
+          "id": 2,
+          "type": "influence1",
+          "presence": 1
+         }
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d73700",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d80a14",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 54,
+       "handCount": 3,
+       "round": 2
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d80fec",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e71d85247",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "belmar",
+         "harrow"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "180"
+        }
+       },
+       "updateGameProgression": 8
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "d9b9a25a-89c5-4de2-84cc-b8e4fd481390"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "5",
+    "packet_type": "resend",
+    "move_id": "3",
+    "time": "1798498096",
+    "data": [
+     {
+      "uid": "6b32e73009f0d",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score",
+       "value": 1,
+       "oldValue": 0,
+       "inc": 1,
+       "absInc": 1
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "47e9e6"
+     },
+     {
+      "uid": "6b32e73011274",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 2,
+       "town_id": "harrow",
+       "town_label": "Harrow",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 1,
+       "troopPresence": 0,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "insurgency",
+       "declaredBy": "insurgency",
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "pile": [
+        {
+         "id": 3,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7301270b",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e730154aa",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 180
+        }
+       },
+       "updateGameProgression": 17
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "2f2cb306-9f91-4c44-8f67-850e4e5a3bc3"
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "6",
+    "packet_type": "resend",
+    "move_id": "4",
+    "time": "1798498125",
+    "data": [
+     {
+      "uid": "6b32e74d8ae88",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 7,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 8,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 9,
+         "type": "influence1",
+         "presence": 1
+        }
+       ]
+      },
+      "synchro": 11,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "19a255a7-cbdd-41f5-8685-d86574ea0b09",
+      "h": "5a23d2"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "7",
+    "packet_type": "resend",
+    "move_id": "4",
+    "time": "1798498125",
+    "data": [
+     {
+      "uid": "6b32e74d70c4d",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 2,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Ashford",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "5a23d2"
+     },
+     {
+      "uid": "6b32e74d70ee8",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 2,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Belmar",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d70ef3",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "ashford": [
+         4
+        ],
+        "belmar": [
+         5,
+         6
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d738e1",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 152
+        }
+       },
+       "updateGameProgression": 17
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d7daae",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 2,
+       "town_id": "draymoor",
+       "town_label": "Draymoor",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 0,
+       "troopPresence": 1,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "empire",
+       "declaredBy": "empire",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d7eb6e",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 2,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d7ed7f",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 2,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "from_label": "Belmar",
+       "to_label": "Coldwater",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d7ef58",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 2,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 2,
+       "from_label": "Belmar",
+       "to_label": "Ashford",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d7ef6a",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "belmar",
+         "to": "coldwater",
+         "count": 1
+        },
+        {
+         "from": "belmar",
+         "to": "ashford",
+         "count": 2
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 1,
+        "draymoor": 1,
+        "everlan": 2,
+        "fenn": 0,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 0,
+        "kirn": 0,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d7fafb",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d8ae77",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 51,
+       "handCount": 3,
+       "round": 3
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d8b348",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e74d8f299",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "ashford",
+         "belmar"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "180"
+        }
+       },
+       "updateGameProgression": 25
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "19a255a7-cbdd-41f5-8685-d86574ea0b09"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "8",
+    "packet_type": "resend",
+    "move_id": "5",
+    "time": "1798498144",
+    "data": [
+     {
+      "uid": "6b32e75feb002",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score",
+       "value": 2,
+       "oldValue": 1,
+       "inc": 1,
+       "absInc": 1
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "81e09a"
+     },
+     {
+      "uid": "6b32e75ff1268",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 3,
+       "town_id": "belmar",
+       "town_label": "Belmar",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 3,
+       "troopPresence": 0,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "insurgency",
+       "declaredBy": "insurgency",
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "pile": [
+        {
+         "id": 2,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 6,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 5,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 1,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e75ff2a47",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7600181c",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 179
+        }
+       },
+       "updateGameProgression": 33
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "f2e38e6e-c5c5-4ae3-88cc-63fcf50af311"
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "9",
+    "packet_type": "resend",
+    "move_id": "6",
+    "time": "1798498209",
+    "data": [
+     {
+      "uid": "6b32e7a10e2fb",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 10,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 11,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 12,
+         "type": "influence0",
+         "presence": 0
+        }
+       ]
+      },
+      "synchro": 11,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "5a29454c-d623-42e8-8458-3fefd003ae6b",
+      "h": "53a4d8"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "10",
+    "packet_type": "resend",
+    "move_id": "6",
+    "time": "1798498209",
+    "data": [
+     {
+      "uid": "6b32e7a0dfdd3",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 3,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Coldwater",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "53a4d8"
+     },
+     {
+      "uid": "6b32e7a0e0008",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 3,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Fenn",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0e0026",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "coldwater": [
+         7,
+         9
+        ],
+        "fenn": [
+         8
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0e272f",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 117
+        }
+       },
+       "updateGameProgression": 33
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0eed3b",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 3,
+       "town_id": "ashford",
+       "town_label": "Ashford",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 1,
+       "troopPresence": 2,
+       "points": 1,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "empire",
+       "declaredBy": "empire",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [
+        {
+         "id": 4,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 1
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0efb92",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 3,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0efddf",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 3,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 3,
+       "from_label": "Everlan",
+       "to_label": "Fenn",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0efe04",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "everlan",
+         "to": "fenn",
+         "count": 3
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 1,
+        "draymoor": 1,
+        "everlan": 0,
+        "fenn": 3,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 0,
+        "kirn": 0,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0f043a",
+      "type": "cardsRevealed",
+      "log": "T${turn}: ${player_name} turns ${count} cards face up in ${town_labels}",
+      "args": {
+       "turn": 3,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_labels": "Coldwater",
+       "i18n": [
+        "town_labels"
+       ],
+       "revealed": {
+        "coldwater": [
+         {
+          "id": 9,
+          "type": "influence1",
+          "presence": 1
+         }
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a0f1eb3",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a10e2db",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 48,
+       "handCount": 3,
+       "round": 4
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a10e7d4",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7a113ab9",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "coldwater",
+         "fenn"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "157"
+        }
+       },
+       "updateGameProgression": 42
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "5a29454c-d623-42e8-8458-3fefd003ae6b"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "11",
+    "packet_type": "resend",
+    "move_id": "7",
+    "time": "1798498222",
+    "data": [
+     {
+      "uid": "6b32e7adf38f9",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score",
+       "value": 4,
+       "oldValue": 2,
+       "inc": 2,
+       "absInc": 2
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "9b6f5e"
+     },
+     {
+      "uid": "6b32e7ae0a57d",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 4,
+       "town_id": "coldwater",
+       "town_label": "Coldwater",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 2,
+       "troopPresence": 1,
+       "points": 1,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "insurgency",
+       "declaredBy": "insurgency",
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "pile": [
+        {
+         "id": 9,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 7,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 1,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7ae0bdd6",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7ae0f9b0",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 180
+        }
+       },
+       "updateGameProgression": 50
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "8880f71c-a2ba-48ed-87fc-ce365ee5ce90"
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "12",
+    "packet_type": "resend",
+    "move_id": "8",
+    "time": "1798498247",
+    "data": [
+     {
+      "uid": "6b32e7c7e876d",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 13,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 14,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 15,
+         "type": "influence0",
+         "presence": 0
+        }
+       ]
+      },
+      "synchro": 10,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "5ddbad50-2958-4157-83cd-d55575912921",
+      "h": "d1b327"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "13",
+    "packet_type": "resend",
+    "move_id": "8",
+    "time": "1798498247",
+    "data": [
+     {
+      "uid": "6b32e7c7cb1f1",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 4,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Gallow",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "d1b327"
+     },
+     {
+      "uid": "6b32e7c7cb402",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 4,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Fenn",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7cb410",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "gallow": [
+         10
+        ],
+        "fenn": [
+         11,
+         12
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7ce2ab",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 156
+        }
+       },
+       "updateGameProgression": 50
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7da641",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 4,
+       "town_id": "fenn",
+       "town_label": "Fenn",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 0,
+       "troopPresence": 3,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "empire",
+       "declaredBy": "empire",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [
+        {
+         "id": 12,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 11,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 8,
+         "type": "influence0",
+         "presence": 0
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 3
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7db383",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 4,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7db557",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 4,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 3,
+       "from_label": "Fenn",
+       "to_label": "Ilmen",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7db576",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "fenn",
+         "to": "ilmen",
+         "count": 3
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 0,
+        "draymoor": 1,
+        "everlan": 1,
+        "fenn": 0,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 3,
+        "joss": 0,
+        "kirn": 0,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7dc1d7",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": {
+        "ilmen": 1
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7e8756",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 45,
+       "handCount": 3,
+       "round": 5
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7e8b92",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7c7ec73c",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "gallow"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "180"
+        }
+       },
+       "updateGameProgression": 58
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "5ddbad50-2958-4157-83cd-d55575912921"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "14",
+    "packet_type": "resend",
+    "move_id": "9",
+    "time": "1798498258",
+    "data": [
+     {
+      "uid": "6b32e7d299893",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score",
+       "value": 5,
+       "oldValue": 4,
+       "inc": 1,
+       "absInc": 1
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "3f8851"
+     },
+     {
+      "uid": "6b32e7d29f5c3",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 5,
+       "town_id": "gallow",
+       "town_label": "Gallow",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 1,
+       "troopPresence": 0,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "insurgency",
+       "declaredBy": "insurgency",
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "pile": [
+        {
+         "id": 10,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7d2a0d98",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7d2a3faf",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 180
+        }
+       },
+       "updateGameProgression": 67
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "8832680f-3cb2-491c-8b1f-285bff64e297"
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "15",
+    "packet_type": "resend",
+    "move_id": "10",
+    "time": "1798498291",
+    "data": [
+     {
+      "uid": "6b32e7f3495c3",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 16,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 17,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 18,
+         "type": "influence1",
+         "presence": 1
+        }
+       ]
+      },
+      "synchro": 10,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "4e1b5632-9e57-48fb-8659-3c2eac62d1b1",
+      "h": "513d47"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "16",
+    "packet_type": "resend",
+    "move_id": "10",
+    "time": "1798498291",
+    "data": [
+     {
+      "uid": "6b32e7f3285fe",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 5,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Kirn",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "513d47"
+     },
+     {
+      "uid": "6b32e7f328833",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 5,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Ilmen",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f328841",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "kirn": [
+         13
+        ],
+        "ilmen": [
+         14,
+         15
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f32b5e1",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 148
+        }
+       },
+       "updateGameProgression": 67
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f337095",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 5,
+       "town_id": "ilmen",
+       "town_label": "Ilmen",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 0,
+       "troopPresence": 3,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "empire",
+       "declaredBy": "empire",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [
+        {
+         "id": 15,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 14,
+         "type": "influence0",
+         "presence": 0
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 2
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f337f5d",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 5,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f33824a",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 5,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 3,
+       "from_label": "Ilmen",
+       "to_label": "Larrow",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f338261",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "ilmen",
+         "to": "larrow",
+         "count": 3
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 0,
+        "draymoor": 1,
+        "everlan": 2,
+        "fenn": 0,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 0,
+        "kirn": 0,
+        "larrow": 3
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f339203",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": {
+        "larrow": 1
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f3495a8",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 42,
+       "handCount": 3,
+       "round": 6
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f3499b3",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7f34d3d5",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "kirn"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "180"
+        }
+       },
+       "updateGameProgression": 75
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "4e1b5632-9e57-48fb-8659-3c2eac62d1b1"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "17",
+    "packet_type": "resend",
+    "move_id": "11",
+    "time": "1798498298",
+    "data": [
+     {
+      "uid": "6b32e7fa73788",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score",
+       "value": 6,
+       "oldValue": 5,
+       "inc": 1,
+       "absInc": 1
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "eb4958"
+     },
+     {
+      "uid": "6b32e7fa796b0",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 6,
+       "town_id": "kirn",
+       "town_label": "Kirn",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 1,
+       "troopPresence": 0,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "insurgency",
+       "declaredBy": "insurgency",
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "pile": [
+        {
+         "id": 13,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7fa7ae44",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e7fa7e7e4",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 180
+        }
+       },
+       "updateGameProgression": 83
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "d53596ec-855c-4004-8c73-714eb6171add"
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "18",
+    "packet_type": "resend",
+    "move_id": "12",
+    "time": "1798498336",
+    "data": [
+     {
+      "uid": "6b32e820353a7",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 19,
+         "type": "influence0",
+         "presence": 0
+        },
+        {
+         "id": 20,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 21,
+         "type": "influence1",
+         "presence": 1
+        }
+       ]
+      },
+      "synchro": 11,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "3479f181-741e-4051-8423-24b95cdc8b20",
+      "h": "e0eab4"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "19",
+    "packet_type": "resend",
+    "move_id": "12",
+    "time": "1798498336",
+    "data": [
+     {
+      "uid": "6b32e8201befa",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 6,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Joss",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "e0eab4"
+     },
+     {
+      "uid": "6b32e8201c139",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 6,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Draymoor",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8201c141",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "joss": [
+         16
+        ],
+        "draymoor": [
+         17,
+         18
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8201e5d8",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 143
+        }
+       },
+       "updateGameProgression": 83
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82027108",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 6,
+       "town_id": "larrow",
+       "town_label": "Larrow",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 0,
+       "troopPresence": 3,
+       "points": 0,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "empire",
+       "declaredBy": "empire",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [],
+       "troopsLost": 0,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82027c0e",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 6,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82027e1c",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 6,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 3,
+       "from_label": "Larrow",
+       "to_label": "Kirn",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82027e2f",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "larrow",
+         "to": "kirn",
+         "count": 3
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 0,
+        "draymoor": 1,
+        "everlan": 3,
+        "fenn": 0,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 0,
+        "kirn": 3,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8202823c",
+      "type": "cardsRevealed",
+      "log": "T${turn}: ${player_name} turns ${count} cards face up in ${town_labels}",
+      "args": {
+       "turn": 6,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_labels": "Draymoor",
+       "i18n": [
+        "town_labels"
+       ],
+       "revealed": {
+        "draymoor": [
+         {
+          "id": 18,
+          "type": "influence1",
+          "presence": 1
+         }
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82028e95",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": {
+        "kirn": 3
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82035390",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 39,
+       "handCount": 3,
+       "round": 7
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82035755",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82039f9f",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "draymoor",
+         "joss",
+         "kirn"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "180"
+        }
+       },
+       "updateGameProgression": 92
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "3479f181-741e-4051-8423-24b95cdc8b20"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "20",
+    "packet_type": "resend",
+    "move_id": "13",
+    "time": "1798498350",
+    "data": [
+     {
+      "uid": "6b32e82e2c506",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire's ${troopPresence}, defence +${defence} — ${player_name} holds it, and nobody scores",
+      "args": {
+       "turn": 7,
+       "town_id": "draymoor",
+       "town_label": "Draymoor",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 2,
+       "troopPresence": 1,
+       "points": 0,
+       "locationPoints": 0,
+       "holder": "empire",
+       "defence": 2,
+       "winner": "empire",
+       "declaredBy": "insurgency",
+       "player_id": 0,
+       "player_name": "The Empire",
+       "pile": [
+        {
+         "id": 18,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 17,
+         "type": "influence1",
+         "presence": 1
+        }
+       ],
+       "troopsLost": 0,
+       "cardsTaken": 2
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "a4f8ad"
+     },
+     {
+      "uid": "6b32e82e2dc1a",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e82e30c8f",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 180
+        }
+       },
+       "updateGameProgression": 92
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "e91d5989-30d6-4679-84ca-00988dc12f99"
+     }
+    ]
+   },
+   {
+    "channel": "/player/p2375193",
+    "table_id": 1020258,
+    "packet_id": "21",
+    "packet_type": "resend",
+    "move_id": "14",
+    "time": "1798498395",
+    "data": [
+     {
+      "uid": "6b32e85b09dfe",
+      "type": "handDrawn",
+      "log": "",
+      "args": {
+       "hand": [
+        {
+         "id": 22,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 23,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 24,
+         "type": "influence1",
+         "presence": 1
+        }
+       ]
+      },
+      "synchro": 8,
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "818f18d0-45e1-49bb-8d4b-0109e4bc9488",
+      "h": "fdd202"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "22",
+    "packet_type": "resend",
+    "move_id": "14",
+    "time": "1798498395",
+    "data": [
+     {
+      "uid": "6b32e85aecc6f",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 7,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 2,
+       "town_label": "Kirn",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "fdd202"
+     },
+     {
+      "uid": "6b32e85aece5b",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 7,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 1,
+       "town_label": "Joss",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85aece65",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "kirn": [
+         19,
+         20
+        ],
+        "joss": [
+         21
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85aeef31",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 137
+        }
+       },
+       "updateGameProgression": 92
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85af1f39",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 7,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 3,
+       "from_label": "Kirn",
+       "to_label": "Joss",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85af1f4c",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": [],
+       "moves": [
+        {
+         "from": "kirn",
+         "to": "joss",
+         "count": 3
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 0,
+        "draymoor": 1,
+        "everlan": 3,
+        "fenn": 0,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 3,
+        "kirn": 0,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85af2ee6",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": {
+        "joss": 1
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85b09dec",
+      "type": "deckCount",
+      "log": "",
+      "args": {
+       "deckCount": 36,
+       "handCount": 3,
+       "round": 8
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85b0a190",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e85b0d74b",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 12,
+       "active_player": 2375193,
+       "args": {
+        "side": "insurgency",
+        "resolvable": [
+         "joss"
+        ]
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": "177"
+        }
+       },
+       "updateGameProgression": 92
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "818f18d0-45e1-49bb-8d4b-0109e4bc9488"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "23",
+    "packet_type": "resend",
+    "move_id": "15",
+    "time": "1798498415",
+    "data": [
+     {
+      "uid": "6b32e86f4d129",
+      "type": "updateReflexionTime",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "delta": "40",
+       "max": "180"
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "13c5c0"
+     },
+     {
+      "uid": "6b32e86f510db",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 10,
+       "active_player": "2375193",
+       "args": {
+        "openTowns": [
+         "ashford",
+         "belmar",
+         "coldwater",
+         "draymoor",
+         "everlan",
+         "fenn",
+         "gallow",
+         "harrow",
+         "ilmen",
+         "joss",
+         "kirn",
+         "larrow"
+        ],
+        "offeredEnd": false,
+        "opponentOfferedEnd": false
+       },
+       "type": "activeplayer",
+       "reflexion": {
+        "total": {
+         "2375193": 180
+        }
+       },
+       "updateGameProgression": 92
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "2a92320b-bd3c-4acd-8883-2f1333db3bb1"
+     }
+    ]
+   },
+   {
+    "channel": "/table/t1020258",
+    "table_id": 1020258,
+    "packet_id": "24",
+    "packet_type": "resend",
+    "move_id": "16",
+    "time": "1798498422",
+    "data": [
+     {
+      "uid": "6b32e876182e9",
+      "type": "placedIn",
+      "log": "T${turn}: ${player_name} places ${count} in ${town_label}",
+      "args": {
+       "turn": 8,
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "count": 3,
+       "town_label": "Joss",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193,
+      "h": "a3d5f0"
+     },
+     {
+      "uid": "6b32e876182f7",
+      "type": "cardsPlaced",
+      "log": "",
+      "args": {
+       "player_id": 2375193,
+       "count": 3,
+       "cards": {
+        "joss": [
+         22,
+         23,
+         24
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8761aebf",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 90,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": 174
+        }
+       },
+       "updateGameProgression": 92
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8761fc36",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score",
+       "value": 10,
+       "oldValue": 6,
+       "inc": 4,
+       "absInc": 4
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87626dc7",
+      "type": "townResolved",
+      "log": "T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire's ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location",
+      "args": {
+       "turn": 8,
+       "town_id": "joss",
+       "town_label": "Joss",
+       "i18n": [
+        "town_label"
+       ],
+       "cardPresence": 4,
+       "troopPresence": 3,
+       "points": 3,
+       "locationPoints": 1,
+       "holder": null,
+       "defence": 0,
+       "winner": "insurgency",
+       "declaredBy": "empire",
+       "player_id": 2375193,
+       "player_name": "scotfree0",
+       "pile": [
+        {
+         "id": 24,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 23,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 22,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 21,
+         "type": "influence1",
+         "presence": 1
+        },
+        {
+         "id": 16,
+         "type": "influence0",
+         "presence": 0
+        }
+       ],
+       "troopsLost": 3,
+       "cardsTaken": 0
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87627984",
+      "type": "built",
+      "log": "T${turn}: ${player_name} builds ${count} in ${town_label}",
+      "args": {
+       "turn": 8,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 1,
+       "town_label": "Everlan",
+       "i18n": [
+        "town_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87627b3e",
+      "type": "marched",
+      "log": "T${turn}: ${player_name} marches ${count} from ${from_label} to ${to_label}",
+      "args": {
+       "turn": 8,
+       "player_id": 0,
+       "player_name": "The Empire",
+       "count": 3,
+       "from_label": "Everlan",
+       "to_label": "Fenn",
+       "i18n": [
+        "from_label",
+        "to_label"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87627b54",
+      "type": "empireMoved",
+      "log": "",
+      "args": {
+       "player_id": 0,
+       "produced": {
+        "everlan": 1
+       },
+       "moves": [
+        {
+         "from": "everlan",
+         "to": "fenn",
+         "count": 3
+        }
+       ],
+       "troops": {
+        "ashford": 2,
+        "belmar": 0,
+        "coldwater": 0,
+        "draymoor": 1,
+        "everlan": 1,
+        "fenn": 3,
+        "gallow": 0,
+        "harrow": 0,
+        "ilmen": 0,
+        "joss": 0,
+        "kirn": 0,
+        "larrow": 0
+       },
+       "disband": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87628644",
+      "type": "starvationWarning",
+      "log": "",
+      "args": {
+       "starving": []
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e876320dc",
+      "type": "gameEnding",
+      "log": "T${turn}: The game ends: ${reason}",
+      "args": {
+       "turn": 9,
+       "reason": "every town has been resolved",
+       "counterforce": true,
+       "i18n": [
+        "reason"
+       ]
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87632ae3",
+      "type": "cardsRevealed",
+      "log": "T${turn}: The cards still face down are turned over: ${town_labels}",
+      "args": {
+       "turn": 9,
+       "town_labels": "Kirn",
+       "i18n": [
+        "town_labels"
+       ],
+       "revealed": {
+        "kirn": [
+         {
+          "id": 20,
+          "type": "influence1",
+          "presence": 1
+         },
+         {
+          "id": 19,
+          "type": "influence0",
+          "presence": 0
+         }
+        ]
+       }
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8763a250",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 98,
+       "active_player": "2375193",
+       "args": [],
+       "type": "game",
+       "reflexion": {
+        "total": {
+         "2375193": "174"
+        }
+       },
+       "updateGameProgression": 100
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8763b97e",
+      "type": "finalScore",
+      "log": "Final score: the Empire ${empire_score}, the Rebels ${rebels_score} — the Rebels win",
+      "args": {
+       "empire_score": 7,
+       "rebels_score": 10,
+       "winner": "insurgency",
+       "bot_score": 7
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8763c214",
+      "type": "setPlayerCounter",
+      "log": "",
+      "args": {
+       "playerId": 2375193,
+       "name": "player_score_aux",
+       "value": 61300,
+       "oldValue": 0,
+       "inc": 61300,
+       "absInc": 61300
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e8763e523",
+      "type": "gameStateChange",
+      "log": "",
+      "args": {
+       "id": 99,
+       "active_player": "2375193",
+       "args": [],
+       "type": "manager",
+       "reflexion": {
+        "total": {
+         "2375193": "174"
+        }
+       },
+       "updateGameProgression": 100
+      },
+      "movePlayerIdForFireDlg": 2375193
+     },
+     {
+      "uid": "6b32e87640702",
+      "type": "simpleNode",
+      "log": "End of game",
+      "args": [],
+      "movePlayerIdForFireDlg": 2375193,
+      "lock_uuid": "66bc6a1d-aeb1-481d-877d-48ccd7d4bf94"
+     }
+    ]
+   }
+  ],
+  "players": []
+ }
+}
