@@ -39,7 +39,6 @@ one ruleset does not fit the other.
 
 from __future__ import annotations
 
-from sim.bots import GlobEmpire
 from sim.engine import GameState, Side, legal_resolutions
 
 PRESENCE_BINS = 4   # 0, 1, 2, 3+
@@ -51,6 +50,17 @@ COUNTERFORCE_BINS = 6   # presence 0..5+, when resolved towns can be retaken
 
 def _bin(value: int, bins: int) -> int:
     return min(max(value, 0), bins - 1)
+
+
+def looks_like(town) -> int:
+    """How strong a pile looks: what is face up, and 1 for each card face down.
+
+    The most it could hold, with the standard deck. Under the mixed one (game
+    option 108) that would be 3 a card, and two hidden cards would read the
+    same as ten; one card in sixty is a 3, so what a hidden card is likely to
+    be is left for the model to learn.
+    """
+    return sum(c.presence for c in town.revealed) + len(town.pile)
 
 
 class Vocabulary:
@@ -143,7 +153,7 @@ class PairVocabulary(Vocabulary):
     """Two tokens per town, for Counterforce: what the rebels know, then what the Empire sees.
 
     The first is (holder, card presence), the second (troops, how strong the
-    pile could be at most). Counts are exact to 6, with one bin for 7 and up.
+    pile looks, `looks_like`). Counts are exact to 6, with one bin for 7 and up.
     The packed token stopped at "3 or more" troops, and said nothing of the
     pile's height, so the policy could not know that one more decoy would make
     a garrison look beaten — worth 29 points of win rate to MistForce
@@ -173,10 +183,9 @@ class PairVocabulary(Vocabulary):
 
     def town_tokens(self, state: GameState, town_id: str) -> list[int]:
         town, bins = state.towns[town_id], self.COUNT_BINS
-        looks = GlobEmpire.worst_case(state, town)
         return [
             HOLDERS.index(town.winner) * bins + _bin(state.card_presence_in(town_id), bins),
-            self.seen_base + _bin(state.troop_presence_in(town_id), bins) * bins + _bin(looks, bins),
+            self.seen_base + _bin(state.troop_presence_in(town_id), bins) * bins + _bin(looks_like(town), bins),
         ]
 
 

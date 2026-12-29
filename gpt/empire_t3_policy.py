@@ -21,12 +21,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from sim.bots import GlobEmpire
 from sim.engine import (EmpireTurn, GameState, Side, ceiling, component_of, production_capacity,
                         production_sites, resolve_town, troops_in)
 
 from . import karpathy_numpy as KN
 from .empire_t3_encoding import MOVE_SLOTS, Vocabulary, vocabulary
+from .encoding import looks_like
 
 
 def new_config(scenario, n_embd: int = 8, n_head: int = 2, n_layer: int = 1,
@@ -73,7 +73,7 @@ def fitting_builds(standing: GameState, moves) -> dict[str, int]:
             continue
         town = after.towns[tid]
         count, garrison = production_capacity(standing, tid), town.troops
-        worst = GlobEmpire.worst_case(after, town)
+        worst = looks_like(town)
         if town.resolved and town.winner is Side.EMPIRE:
             worst -= standing.scenario.town_supply[tid]
         if (garrison + count) * presence < worst:

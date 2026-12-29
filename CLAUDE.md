@@ -769,6 +769,9 @@ choices MonoLoc leaves to the model. **Logs are saved with the bookmark in `tool
 **The mixed rebel deck is game option 108** (2026-12-29, Decision 14 in `design.md`): one 3, three 2s, 27 ones, 29 decoys, the
 same 60 cards and 36 presence. Decks other than the scenario's own live in `data/decks.json`; simulate with `--set deck=mixed`,
 and `gameEnding` carries the deck so a log can be replayed. The shipped GPT rebels read a 2 or 3 in hand as a 1 (`max_card`).
+Both GPTs see a pile as what is face up plus 1 a hidden card (`encoding.looks_like`), not the most it could hold, which a 3 in the
+deck would triple. **`agpt1` is a separate "Advanced GPT" pair training on this deck** (started 2026-12-29 from `cf8-rebel` and
+`cf7-empire-best`); the pair on BGA is unchanged.
 **Every bot turn names its bot in the log** (`Game::botLabel`, on `cardsPlaced` and `empireMoved`): its name, a stamp of the bots'
 code and a GPT's weights. `sim.replay` prints it and compares against it; `node tools/bot-code.mjs --find <stamp>` gives the commit.
 It can be read in a log by anyone at the table, so nothing about a hand may go in it.

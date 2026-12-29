@@ -52,6 +52,8 @@ from __future__ import annotations
 
 from sim.engine import GameState, Side, legal_resolutions
 
+from .encoding import looks_like
+
 COUNT_BINS = 4   # 0, 1, 2, 3+
 HOLDERS = (None, Side.EMPIRE, Side.INSURGENCY)
 COUNTERFORCE_BINS = 6   # 0..5+, when resolved towns can be retaken
@@ -87,10 +89,8 @@ class Vocabulary:
     def town_token(self, state: GameState, town_id: str) -> int:
         town = state.towns[town_id]
         if self.counterforce:
-            most = (sum(c.presence for c in town.revealed)
-                    + len(town.pile) * state.scenario.max_card_presence)
             return ((HOLDERS.index(town.winner) * COUNTERFORCE_BINS
-                     + _bin(most, COUNTERFORCE_BINS)) * COUNT_BINS
+                     + _bin(looks_like(town), COUNTERFORCE_BINS)) * COUNT_BINS
                     + _bin(town.troops, COUNT_BINS))
         if town.resolved:
             return (self.resolved_empire if town.winner is Side.EMPIRE

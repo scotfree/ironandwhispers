@@ -197,6 +197,12 @@ final class Gpt
         return !$town['resolved'] ? 0 : ($town['winner'] === Rules::EMPIRE ? 1 : 2);
     }
 
+    /** How strong a pile looks, `encoding.looks_like`: what is face up, and 1 for each card face down. */
+    private static function looksLike(array $town): int
+    {
+        return count($town['pile']) + array_sum(array_column($town['revealed'], 'presence'));
+    }
+
     /**
      * The Counterforce rebels' two tokens for a town, `encoding.PairVocabulary`:
      * (holder, card presence), then (troops, how strong the pile looks to the Empire).
@@ -209,7 +215,7 @@ final class Gpt
         $troops = Rules::troopPresence((int) $town['troops'], $scenario->unitPresence());
         return [
             self::holder($town) * $bins + self::bin(Rules::cardPresence($town), $bins),
-            3 * $bins + self::bin($troops, $bins) * $bins + self::bin(Bots::globWorstCase($scenario, $town), $bins),
+            3 * $bins + self::bin($troops, $bins) * $bins + self::bin(self::looksLike($town), $bins),
         ];
     }
 
@@ -340,7 +346,7 @@ final class Gpt
         $logits = $gpt->feed((int) $vocab['bos']);
         foreach ($townIds as $townId) {
             $town = $towns[$townId];
-            $worst = self::bin(Bots::globWorstCase($scenario, $town), self::EMPIRE_WORST_BINS);
+            $worst = self::bin(self::looksLike($town), self::EMPIRE_WORST_BINS);
             $logits = $gpt->feed((self::holder($town) * self::EMPIRE_WORST_BINS + $worst) * self::EMPIRE_TROOP_BINS
                 + self::bin((int) $town['troops'], self::EMPIRE_TROOP_BINS));
         }
@@ -445,7 +451,7 @@ final class Gpt
                 continue;
             }
             $garrison = (int) $after[$site]['troops'];
-            $worst = Bots::globWorstCase($scenario, $after[$site]);
+            $worst = self::looksLike($after[$site]);
             if ($after[$site]['resolved'] && $after[$site]['winner'] === Rules::EMPIRE) {
                 $worst -= (int) $after[$site]['supply'];
             }

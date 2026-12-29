@@ -170,6 +170,8 @@ def old_model(spec: str) -> dict:
         if saved["side"] == "rebel":
             arch, config = None, rebel_config(scenario, **model)
             vocab = rebel_vocabulary(scenario, model.get("encoding", "town"))
+            # it reads a card stronger than any it trained with as the best one it knows
+            vocab.max_card = load_scenario(saved["scenario"], **saved.get("overrides", {})).max_card_presence
         else:
             arch = ARCHS[saved.get("arch", "old")]
             config, vocab = arch.new_config(scenario, **model), arch.vocabulary(scenario, model)

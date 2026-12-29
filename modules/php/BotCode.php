@@ -10,5 +10,5 @@ namespace Bga\Games\IronAndWhispers;
 /** Which version of the bots' code this is; `node tools/bot-code.mjs --find` gives the commit. */
 final class BotCode
 {
-    public const STAMP = '5530ebea';
+    public const STAMP = '4d4241bf';
 }

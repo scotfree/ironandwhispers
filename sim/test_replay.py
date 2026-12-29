@@ -44,6 +44,8 @@ BOTS = {
     '1026027': None,
     # The same table rules against `cf8`, the day it shipped: None once other weights do.
     '1025648': {'insurgency': 'gpt'},
+    # A person's rebels against `cf7-empire-best`, the same day and the same warning.
+    '1020258': {'empire': 'gpt'},
 }
 
 
