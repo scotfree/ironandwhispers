@@ -13,6 +13,7 @@ final class GptWeights
     public const EMPIRE = [
         'source' => 'gpt/runs/nightB2/empire_final.json',
         'exported' => '2026-12-10',
+        'max_card' => 1,
         'model' => [
             'n_embd' => 16,
             'n_head' => 2,
@@ -309,6 +310,7 @@ final class GptWeights
     public const EMPIRE_COUNTERFORCE = [
         'source' => 'gpt/checkpoints/cf7-empire-best.json',
         'exported' => '2026-12-28',
+        'max_card' => 1,
         'model' => [
             'n_embd' => 16,
             'n_head' => 2,
@@ -701,6 +703,7 @@ final class GptWeights
     public const REBEL = [
         'source' => 'gpt/runs/nightA2/rebel_final.json',
         'exported' => '2026-12-10',
+        'max_card' => 1,
         'model' => [
             'n_embd' => 8,
             'n_head' => 2,
@@ -919,6 +922,7 @@ final class GptWeights
     public const REBEL_COUNTERFORCE = [
         'source' => 'gpt/checkpoints/cf8-rebel.json',
         'exported' => '2026-12-28',
+        'max_card' => 1,
         'model' => [
             'n_embd' => 16,
             'n_head' => 4,

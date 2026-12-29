@@ -152,7 +152,7 @@ function gptRebelPromptLogits(Gpt $gpt, Scenario $scenario, array $towns, array 
         $tokens[] = min($presence, 3) * 4 + min((int) $town['troops'] * $scenario->unitPresence(), 3);
     }
     for ($i = 0; $i < $scenario->handSize; $i++) {
-        $tokens[] = isset($hand[$i]) ? 18 + min((int) $hand[$i], 3) : 22;
+        $tokens[] = isset($hand[$i]) ? 18 + min((int) $hand[$i], $gpt->weights['max_card']) : 22;
     }
     $logits = [];
     foreach ($tokens as $token) {

@@ -137,6 +137,17 @@ class Game extends \Bga\GameFramework\Table
     public const COUNTERFORCE_OFF = 0;
     public const COUNTERFORCE_ON = 1;
 
+    /**
+     * What the rebel deck holds: the scenario's own deck, or one from
+     * data/decks.json. Mixed holds the same total presence in the same number
+     * of cards, but a face-down one may be worth 3, which is what makes looking
+     * worth doing. The GPT
+     * rebels were trained on the standard deck and play a 2 or a 3 as a 1.
+     */
+    public const OPT_DECK = 108;
+    public const DECK_STANDARD = 0;
+    public const DECK_FOR_OPTION = [1 => 'mixed'];
+
     /** Global variable names. */
     public const G_TO_MOVE = 'to_move';
     public const G_ROUND = 'round';
@@ -178,7 +189,7 @@ class Game extends \Bga\GameFramework\Table
 
     /**
      * The scenario this table plays: the map from game option 106, with the
-     * rules options 103, 104 and 107 laid over it, so the rules, the bots and
+     * rules options 103, 104, 107 and 108 laid over it, so the rules, the bots and
      * the statistics all read one answer.
      *
      * Loaded on first use rather than in the constructor, because the
@@ -216,6 +227,10 @@ class Game extends \Bga\GameFramework\Table
         if (($value = $options->get(self::OPT_COUNTERFORCE)) !== null) {
             $rules['counterforce'] = (int) $value === self::COUNTERFORCE_ON;
             $rules['final_settling'] = !$rules['counterforce'];
+        }
+        if (($value = (int) $options->get(self::OPT_DECK)) !== self::DECK_STANDARD) {
+            $rules['deck'] = self::DECK_FOR_OPTION[$value]
+                ?? throw new \RuntimeException('game option ' . self::OPT_DECK . ": no deck {$value}");
         }
         return $rules;
     }

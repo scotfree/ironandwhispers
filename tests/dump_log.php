@@ -6,7 +6,7 @@
  *   php tests/dump_log.php monoforce mistforce 7 counterforce > /tmp/log.json
  *   sim/.venv/bin/python -m sim.replay /tmp/log.json
  *
- * Bots as in selfplay.php, then a seed. Locations always score. Parity fixtures
+ * Bots as in selfplay.php, then a seed, then `counterforce` or `-`, then a deck of data/decks.json. Locations always score. Parity fixtures
  * compare one decision at a time; this compares what the turns then did.
  */
 declare(strict_types=1);
@@ -22,7 +22,8 @@ const REBELS = ['mist' => Game::REBEL_MIST, 'heuristic' => Game::REBEL_HEURISTIC
 
 $game = newGame(seed: (int) ($argv[3] ?? 1), botOption: EMPIRES[$argv[1] ?? 'glob'],
     rebelOption: REBELS[$argv[2] ?? 'mist'], locationValue: Game::LOCATION_VALUE_ON,
-    counterforce: ($argv[4] ?? '') === 'counterforce' ? Game::COUNTERFORCE_ON : Game::COUNTERFORCE_OFF);
+    counterforce: ($argv[4] ?? '') === 'counterforce' ? Game::COUNTERFORCE_ON : Game::COUNTERFORCE_OFF,
+    deck: (int) array_search($argv[5] ?? '', Game::DECK_FOR_OPTION, true));
 while (enterNextTurn($game) !== EndScore::class) {
     $game->playBotTurn($game->toMove());
 }

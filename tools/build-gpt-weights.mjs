@@ -54,6 +54,7 @@ const consts = sides.map(name => {
     const shipped = {
         source: record.source,
         exported: record.exported,
+        max_card: record.max_card,
         model: record.model,
         vocab: record.vocab,
         state_dict: record.state_dict,

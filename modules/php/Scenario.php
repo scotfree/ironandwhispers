@@ -70,6 +70,9 @@ final class Scenario
     public static function load(string $scenarioId, array $overrides = []): self
     {
         $scenario = array_merge(self::material("scenarios/{$scenarioId}.json"), $overrides);
+        if (is_string($scenario['deck'])) {
+            $scenario['deck'] = self::material('data/decks.json')[$scenario['deck']];
+        }
         $map = self::material("maps/{$scenario['map']}.json");
         $units = self::material('data/units.json');
         $cards = self::material('data/cards.json');
@@ -351,11 +354,12 @@ final class Scenario
 
     /**
      * Insurgency turns before the deck runs out. The whole hand must be placed
-     * every turn (Decision 6), so this is exact, not an estimate.
+     * every turn (Decision 6), so this is exact, not an estimate. The last hand
+     * may be a short one.
      */
     public function turns(): int
     {
-        return intdiv($this->deckSize(), $this->handSize);
+        return intdiv($this->deckSize() + $this->handSize - 1, $this->handSize);
     }
 
     /**

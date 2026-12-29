@@ -60,6 +60,10 @@ class Vocabulary:
     arithmetic rather than lookups.
     """
 
+    # The strongest card in the hand it has a meaning for: a model playing a deck with
+    # stronger cards than it trained on reads them as this (`gpt.parity.shipped_vocabulary`).
+    max_card = HAND_BINS - 1
+
     def __init__(self, town_ids: list[str], counterforce: bool = False):
         self.town_ids = list(town_ids)
         self.counterforce = counterforce
@@ -104,7 +108,7 @@ class Vocabulary:
         for i in range(hand_size):
             card = state.hand[i] if i < len(state.hand) else None
             tokens.append(self.pad if card is None
-                          else self.hand_base + _bin(card.presence, HAND_BINS))
+                          else self.hand_base + min(card.presence, self.max_card))
         return tokens
 
     # -- actions <-> tokens ------------------------------------------------

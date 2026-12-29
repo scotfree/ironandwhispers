@@ -66,13 +66,20 @@ def load(side: str, scenario):
     return config
 
 
+def shipped_vocabulary(scenario, config):
+    """The rebels' vocabulary, reading a card stronger than any the model trained with as its best."""
+    vocab = rebel_vocabulary(scenario, config["encoding"])
+    name = "rebel_counterforce" if scenario.counterforce else "rebel"
+    vocab.max_card = json.loads((WEIGHTS / f"{name}.json").read_text())["max_card"]
+    return vocab
+
+
 def shipped_bot(side: str, scenario, rng: random.Random | None = None):
     """The bot BGA runs for `side` ("rebel" or "empire"): the shipped weights, greedy."""
     rng = rng or random.Random(0)
     config = load(side, scenario)
     if side == "rebel":
-        return GptPolicy(config=config, vocab=rebel_vocabulary(scenario, config["encoding"]), hand_size=scenario.hand_size,
-                         rng=rng, greedy=True)
+        return GptPolicy(config=config, vocab=shipped_vocabulary(scenario, config), hand_size=scenario.hand_size, rng=rng, greedy=True)
     if scenario.counterforce:
         return GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), rng=rng, greedy=True, fit_builds=True)
     return ClaimingMonoLoc(EmpireChooser(config, empire_vocabulary(scenario), rng=rng, greedy=True), rng)
@@ -93,7 +100,7 @@ def describe(state) -> dict:
 
 def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5):
     """Positions from greedy GPT-against-GPT games, each side's at its own turn."""
-    rv = rebel_vocabulary(scenario, rebel_cfg["encoding"])
+    rv = shipped_vocabulary(scenario, rebel_cfg)
     for g in range(games):
         rng = random.Random(seed + g)
         rebel = GptPolicy(config=rebel_cfg, vocab=rv, hand_size=scenario.hand_size, rng=rng)
@@ -114,7 +121,7 @@ def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5)
 
 
 def rebel_decision(config, scenario, state) -> dict:
-    vocab = rebel_vocabulary(scenario, config["encoding"])
+    vocab = shipped_vocabulary(scenario, config)
     # number the hand the way the PHP reader does, so a placement maps back to an index
     state.hand = [Card(uid=HAND_UID + i, type_id=c.type_id, presence=c.presence)
                   for i, c in enumerate(state.hand)]

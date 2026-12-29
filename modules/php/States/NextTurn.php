@@ -154,6 +154,7 @@ class NextTurn extends GameState
             'reason' => $reason,
             // Not shown: which rules the table played, for replaying its log.
             'counterforce' => $this->game->scenario()->counterforce,
+            'deck' => $this->game->scenario()->deck,
             'i18n' => ['reason'],
         ]);
 

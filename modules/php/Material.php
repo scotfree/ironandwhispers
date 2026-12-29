@@ -34,6 +34,14 @@ final class Material
                 'presence' => 3,
             ],
         ],
+        'data/decks.json' => [
+            'mixed' => [
+                'influence0' => 29,
+                'influence1' => 27,
+                'influence2' => 3,
+                'influence3' => 1,
+            ],
+        ],
         'data/units.json' => [
             'infantry' => [
                 'label' => 'Imperial Infantry',

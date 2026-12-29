@@ -66,6 +66,8 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
         "exported": date.today().isoformat(),
         "eval": checkpoint.get("eval"),
         "rl_step": checkpoint.get("rl", {}).get("step"),
+        # the strongest card it trained with: it reads a stronger one as that
+        "max_card": scenario.max_card_presence,
         "model": {
             "n_embd": config["n_embd"], "n_head": config["n_head"], "n_layer": config["n_layer"],
             "vocab_size": config["vocab_size"], "block_size": config["block_size"],

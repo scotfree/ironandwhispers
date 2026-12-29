@@ -389,17 +389,24 @@ def plays_counterforce(notes: list[dict]) -> bool:
                for n in notes if n['type'] == 'gameEnding')
 
 
+def logged_deck(notes: list[dict]) -> dict[str, int] | None:
+    """The rebel deck (game option 108), from `gameEnding`; None in a log from before it."""
+    return next((n['args'].get('deck') for n in notes if n['type'] == 'gameEnding'), None)
+
+
 def replay(log: dict, scenario: Scenario | None = None) -> Replay:
     # claim_needs_presence only under Counterforce, which came after it: the
     # other logs may predate it. The old rule is a superset of the new, so a
     # newer log replays the same, but a bot asked about it may claim a pile of decoys.
     notes = notifications(log)
     counterforce = plays_counterforce(notes)
+    deck = logged_deck(notes)
     scenario = scenario or load_scenario(
         'baseline', location_value=scores_locations(notes),
         # the option turns both on together; see Game::OPT_COUNTERFORCE
         counterforce=counterforce, final_settling=not counterforce,
-        claim_needs_presence=counterforce)
+        claim_needs_presence=counterforce,
+        **({'deck': deck} if deck else {}))
     replayer = _Replayer(log, scenario)
     replayer.run()
 

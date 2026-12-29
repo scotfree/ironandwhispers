@@ -239,5 +239,25 @@
       }
     },
     "default": 0
+  },
+
+  // What the rebel deck holds (Game::OPT_DECK, data/decks.json). Mixed keeps the
+  // standard deck's size and total presence: what changes is what a face-down card
+  // could be.
+  "108": {
+    "name": "Rebel deck",
+    "values": {
+      "0": {
+        "name": "Standard",
+        "description": "60 agents: 36 worth 1 and 24 decoys."
+      },
+      "1": {
+        "name": "Mixed",
+        "description": "60 agents, with the same total presence as the standard deck: one worth 3, three worth 2, 27 worth 1 and 29 decoys.",
+        "tmdisplay": "Mixed rebel deck",
+        "nobeginner": true
+      }
+    },
+    "default": 0
   }
 }

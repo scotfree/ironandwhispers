@@ -187,7 +187,7 @@ final class Gpt
 
     private const REBEL_PRESENCE_BINS = 4;
     private const REBEL_TROOP_BINS = 4;
-    private const REBEL_HAND_BINS = 4;
+    private const REBEL_HAND_BINS = 4;      // a stronger card than it trained with is read as its best one
     /** The Counterforce rebels count exactly to 6, with one bin for 7 and up. */
     private const PAIR_BINS = 8;
 
@@ -258,7 +258,7 @@ final class Gpt
         }
         for ($i = 0; $i < $scenario->handSize; $i++) {
             $prompt[] = isset($hand[$i])
-                ? $handBase + self::bin((int) $hand[$i]['presence'], self::REBEL_HAND_BINS)
+                ? $handBase + min((int) $hand[$i]['presence'], (int) $gpt->weights['max_card'])
                 : $pad;
         }
 

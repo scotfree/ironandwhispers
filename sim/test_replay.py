@@ -113,6 +113,17 @@ def test_a_log_that_disagrees_with_the_rules_is_caught():
         replay(log)
 
 
+def test_a_log_with_another_deck_is_replayed_with_that_deck():
+    """`php tests/dump_log.php gpt gpt 2 counterforce mixed`; regenerate it with new GPT weights."""
+    result = load(LOGS[0].parent.parent / 'tests' / 'fixtures' / 'mixed_deck_log.json')
+    assert result.final.scenario.deck['influence3'] == 1
+    placed = [d.before.hand[i].presence for d in result.decisions if d.side is Side.INSURGENCY
+              for ids in d.turn.placements.values() for i in ids]
+    assert max(placed) > 1
+    for decision in result.decisions:
+        assert plays_like(decision, {'empire': 'gpt', 'insurgency': 'gpt'}), f'R{decision.round} {decision.side.value}'
+
+
 def test_both_sides_of_a_game_are_labelled_by_who_played_them():
     # 975612: a person played the rebels against the Empire bot.
     result = load(next(p for p in LOGS if p.stem == '975612'))

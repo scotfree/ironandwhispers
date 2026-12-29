@@ -766,6 +766,9 @@ the final checkpoints; `gpt/RESULTS.md` has the tables. Measured in PHP self-pla
 GPT beats MonoLoc 21.5 to 4.3 (99%), the Empire GPT edges Mist2 by 0.8 a game, and GPT against GPT is
 level. The Empire barely improves with more training or width; its limit looks like how few of the
 choices MonoLoc leaves to the model. **Logs are saved with the bookmark in `tools/save-log.html`** (2026-12-28), clicked on the table's Studio page; the file goes in `logs/`.
+**The mixed rebel deck is game option 108** (2026-12-29, Decision 14 in `design.md`): one 3, three 2s, 27 ones, 29 decoys, the
+same 60 cards and 36 presence. Decks other than the scenario's own live in `data/decks.json`; simulate with `--set deck=mixed`,
+and `gameEnding` carries the deck so a log can be replayed. The shipped GPT rebels read a 2 or 3 in hand as a 1 (`max_card`).
 **Every bot turn names its bot in the log** (`Game::botLabel`, on `cardsPlaced` and `empireMoved`): its name, a stamp of the bots'
 code and a GPT's weights. `sim.replay` prints it and compares against it; `node tools/bot-code.mjs --find <stamp>` gives the commit.
 It can be read in a log by anyone at the table, so nothing about a hand may go in it.

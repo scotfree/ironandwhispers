@@ -183,7 +183,7 @@ class Scenario:
     @property
     def turns(self) -> int:
         """Insurgency turns before the deck runs dry."""
-        return self.deck_size // self.hand_size
+        return -(-self.deck_size // self.hand_size)     # the last hand may be a short one
 
     @property
     def starting_troops(self) -> int:
@@ -392,6 +392,8 @@ def load_scenario(scenario_id: str, **overrides) -> Scenario:
             value = load_map(value)
         if key == "unit" and isinstance(value, str):
             value = units[value]
+        if key == "deck" and isinstance(value, str):
+            value = _load_json(DATA_DIR / "decks.json")[value]     # game option 108
         fields[key] = value
 
     unknown = set(fields["deck"]) - set(card_types)

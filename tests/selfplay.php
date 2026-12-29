@@ -11,7 +11,7 @@
  *   php tests/selfplay.php 200 monoforce mistforce locations counterforce   # option 107
  *
  * After the two bots, the words may come in any order: `locations` turns on
- * option 103, `counterforce` option 107, and a scenario id from Game::SCENARIO_FOR_MAP picks the map.
+ * option 103, `counterforce` option 107, `mixed` option 108, and a scenario id from Game::SCENARIO_FOR_MAP picks the map.
  *
  * The unit tests prove the PHP does what it was written to do. This asks a
  * different question: does it do what the *specification* does? Run the same
@@ -61,7 +61,7 @@ foreach ($words as $word) {
     $found = array_search($word, Game::SCENARIO_FOR_MAP, true);
     if ($found !== false) {
         $map = $found;
-    } elseif (!in_array($word, ['locations', 'counterforce'], true)) {
+    } elseif (!in_array($word, ['locations', 'counterforce', ...Game::DECK_FOR_OPTION], true)) {
         fwrite(STDERR, "unknown argument {$word}\n");
         exit(1);
     }
@@ -76,7 +76,8 @@ $started = microtime(true);
 
 for ($seed = 1; $seed <= $games; $seed++) {
     $game = newGame(Game::SIDES_FIRST_IS_EMPIRE, seed: $seed, botOption: $bot, rebelOption: $rebel,
-        locationValue: $locationValue, map: $map, counterforce: $counterforce);
+        locationValue: $locationValue, map: $map, counterforce: $counterforce,
+        deck: (int) key(array_intersect(Game::DECK_FOR_OPTION, $words)));
 
     for ($guard = 0; $guard < 200; $guard++) {
         if (enterNextTurn($game) === EndScore::class) {

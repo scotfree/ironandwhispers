@@ -334,6 +334,18 @@ it look beaten, and with that MistForce takes about 74% from MonoForce. The lead
 with every rule one side was taught, so none of these is a balance finding; that is a reason not to
 touch the numbers.
 
+### 14. The mixed deck: a few strong agents at the same total — an experiment, behind game option 108 (2026-12-29)
+
+One agent worth 3 and three worth 2, paid for by nine fewer 1s and five more decoys, so the deck keeps its 60
+cards and its 36 presence. It is the graded-card lever of issue #2 at its smallest: enough that a
+face-down card is a real unknown and a look can matter, without moving the totals.
+
+Measured with bots that never trained on it (400 games of GPT against GPT, Counterforce): the rebels win 58-62%
+against 56% with the standard deck, which is within the noise. Adding the same four cards *on top* gave them
+74-76%, and adding the same presence as plain 1s gave 69-72%, so most of that was strength rather than
+surprise. That version was dropped. A pile is no longer bounded by its height: a bot that
+only resolves certain wins now fears a 3 under every card, and MonoForce does badly for it.
+
 ## Path to Release
 
 Where the project has to get to, and in what order. One line each. Marked **[verified]** where
