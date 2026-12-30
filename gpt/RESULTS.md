@@ -270,3 +270,19 @@ The one game was memorised, not generalised. The 300 positions said why nothing 
 not making it gained nothing on average (-0.09 points), since a beaten-off attack scores nothing and this
 Empire does nothing useful with the troops it saves. The last row says the network is big enough to learn the idea.
 What is missing is a reason to, not capacity or examples. None of these is on BGA.
+
+### The same lessons once beating off an attack scores
+
+`defence_scores` pays the holder for what a failed attack loses. In the same kind of positions, not making the hopeless
+attack now gains +1.73 points on average where it gained -0.09. The nudge alone still moved little (`agpt2` 45% to 48%,
+`agpt3` level at 49%). Two hours of self-play from the nudged `agpt3` moved a lot:
+
+| Empire, new scoring | Wins | Hopeless attacks a game |
+|---|---|---|
+| `agpt2` | 45% | 1.66 |
+| `agpt3` | 49% | 1.26 |
+| `agpt4` | 67% | 0.15 |
+
+In table 1025759's round 7 it now declines the attack. Nothing here separates the nudge from the scoring or the doubled
+entropy: there was no run without the nudge. The whole gain is against GPT rebels. Against MistForce it wins 20% and
+against Mist2 33%, no better than `agpt2`, though both are in its training pool.
