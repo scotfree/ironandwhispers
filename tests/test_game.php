@@ -1479,6 +1479,33 @@ function test_a_starving_armys_losses_fall_where_the_person_put_them(): void
     assertSame(0, $towns['harrow']['troops'], 'the troop that marched was the one lost');
 }
 
+function test_the_next_warning_is_not_capped_by_the_loss_just_chosen(): void
+{
+    // $disband places this turn's loss and says nothing about next turn's.
+    $game = newGame();
+    $empire = $game->playerIdForSide(Rules::EMPIRE);
+    seedTown($game, 'kirn');
+    $game->resolveTown('kirn', null);         // rebel ground: it feeds nobody
+    assertSame(Rules::INSURGENCY, $game->board->towns()['kirn']['winner']);
+
+    // An army of Harrow and Kirn alone, fed by Harrow, one troop more than
+    // Harrow's garrison over its ceiling.
+    $fed = intdiv($game->scenario()->towns['harrow']['supply'], $game->scenario()->supplyPerTroop);
+    assertTrue($fed > 1, 'the scenario leaves more at Kirn than the one it gives up');
+    $game->board->adjustTroops(array_map(fn(array $town) => -$town['troops'], $game->board->towns()));
+    $game->board->adjustTroops(['harrow' => 3, 'kirn' => $fed + 1]);
+    empireTurn($game)->actCommitTurn([], [], [], '0', $empire);   // marked, not yet starved
+
+    // Emptying Harrow takes its supply with it, so everyone left at Kirn is short.
+    $game->bga->notify->clear();
+    empireTurn($game)->actCommitTurn([], [], ['harrow' => 3, 'kirn' => 1], '0', $empire);
+
+    $towns = $game->board->towns();
+    assertSame([0, $fed], [$towns['harrow']['troops'], $towns['kirn']['troops']]);
+    assertSame($fed, $towns['kirn']['starving'], 'all of them, not the one Kirn gave up this turn');
+    assertSame(['kirn' => $fed], $game->bga->notify->of('starvationWarning')[0]['args']['starving']);
+}
+
 function test_a_bot_still_loses_troops_by_the_default_order(): void
 {
     [$game, $empire, $doomed] = starvingEverlan();

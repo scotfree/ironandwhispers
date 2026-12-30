@@ -790,8 +790,10 @@ def _attrition(state: GameState, disband: dict[str, int]) -> tuple[int, bool]:
         )
 
     # Whatever is still short is next turn's warning. Anything that came good
-    # is cleared, which is what makes repairing the line pay.
-    forecast = attrition_plan(state, disband)
+    # is cleared, which is what makes repairing the line pay. `disband` said where
+    # the loss just taken fell, so it has no say here: its counts are caps, and
+    # would hold the warning below what the network is really short by.
+    forecast = attrition_plan(state, {})
     for town in state.towns.values():
         town.starving = forecast.get(town.id, 0)
 

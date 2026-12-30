@@ -784,6 +784,25 @@ def test_a_starving_armys_losses_fall_where_the_person_put_them():
     assert st.scores[Side.INSURGENCY] == 2 * INFANTRY.presence
 
 
+def test_the_next_warning_is_not_capped_by_the_loss_just_chosen():
+    """`disband` places this turn's loss and says nothing about next turn's."""
+    st = state(map=line_map(supply=2))
+    st.towns["b"].resolved = True             # rebel ground: it feeds nobody
+    st.towns["b"].winner = Side.INSURGENCY
+    st.towns["a"].troops = 3
+    st.towns["b"].troops = 3                  # six troops, two supply
+    st.to_move = Side.EMPIRE
+    apply_empire_turn(st, EmpireTurn())
+    assert sum(t.starving for t in st.towns.values()) == 4
+
+    # Emptying A takes its supply with it, so the two left at B are both short.
+    st.to_move = Side.EMPIRE
+    apply_empire_turn(st, EmpireTurn(disband={"a": 3, "b": 1}, choose_losses=True))
+
+    assert (st.towns["a"].troops, st.towns["b"].troops) == (0, 2)
+    assert st.towns["b"].starving == 2, "both, not the one B gave up this turn"
+
+
 def test_no_choice_is_needed_when_nothing_starves():
     st = state(map=line_map(supply=1))
     st.towns["a"].troops = 1

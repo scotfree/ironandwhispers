@@ -925,12 +925,11 @@ class Game extends \Bga\GameFramework\Table
         }
 
         // Whatever is still short is next turn's warning; anything that came
-        // good is cleared, which is what makes repairing the line pay.
-        $forecast = Rules::attritionPlan(
-            $this->board->towns(),
-            $this->scenario()->supplyPerTroop,
-            $disband,
-        );
+        // good is cleared, which is what makes repairing the line pay. $disband
+        // said where the loss just taken fell, so it has no say here: its
+        // counts are caps, and would hold the warning below what the network
+        // is really short by.
+        $forecast = Rules::attritionPlan($this->board->towns(), $this->scenario()->supplyPerTroop);
         $this->board->setStarving($forecast);
 
         $this->bga->notify->all('starvationWarning', '', ['starving' => $forecast]);
