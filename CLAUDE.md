@@ -771,7 +771,9 @@ same 60 cards and 36 presence. Decks other than the scenario's own live in `data
 and `gameEnding` carries the deck so a log can be replayed. The shipped GPT rebels read a 2 or 3 in hand as a 1 (`max_card`).
 Both GPTs see a pile as what is face up plus 1 a hidden card (`encoding.looks_like`), not the most it could hold, which a 3 in the
 deck would triple. **`agpt1` is a separate "Advanced GPT" pair training on this deck** (started 2026-12-29 from `cf8-rebel` and
-`cf7-empire-best`); the pair on BGA is unchanged.
+`cf7-empire-best`), and separate bots on BGA: **E-AGPT** (101 value 7) and **R-AGPT** (102 value 5), `agpt` in the simulator and
+logs, weights `gpt/weights/*_advanced.json`, exported as `rebel-advanced` and `empire-advanced`. The GPT entries are unchanged.
+Both need Counterforce, locations scoring and Twelve Towns; the mixed deck is advised, not enforced.
 **Every bot turn names its bot in the log** (`Game::botLabel`, on `cardsPlaced` and `empireMoved`): its name, a stamp of the bots'
 code and a GPT's weights. `sim.replay` prints it and compares against it; `node tools/bot-code.mjs --find <stamp>` gives the commit.
 It can be read in a log by anyone at the table, so nothing about a hand may go in it.

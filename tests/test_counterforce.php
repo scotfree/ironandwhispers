@@ -252,6 +252,16 @@ function test_mistforce_decides_exactly_what_the_simulator_decides(): void
     assertSame([], array_slice($wrong, 0, 5), count($wrong) . ' positions disagree');
 }
 
+function test_the_advanced_gpts_decide_exactly_what_the_python_decides(): void
+{
+    $mixed = Scenario::load('baseline', CF_RULES + ['deck' => 'mixed']);
+    $wrong = array_merge(
+        cfDisagreements('gpt_rebel_advanced_parity.jsonl', static fn($s, $towns, $hand) => Gpt::rebelTurn($mixed, $towns, $hand, true)),
+        cfDisagreements('gpt_empire_advanced_parity.jsonl', static fn($s, $towns) => Gpt::empireTurn($mixed, $towns, true)),
+    );
+    assertSame([], array_slice($wrong, 0, 5), count($wrong) . ' positions disagree');
+}
+
 function test_the_counterforce_gpts_decide_exactly_what_the_python_decides(): void
 {
     $wrong = array_merge(

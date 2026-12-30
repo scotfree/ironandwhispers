@@ -67,6 +67,21 @@ final class Gpt
         return $logits;
     }
 
+    /**
+     * The trained model that plays a side. The Advanced GPTs are a second pair
+     * for Counterforce, trained on the mixed deck; without Counterforce they
+     * are the ordinary ones.
+     */
+    public static function weightsFor(string $side, bool $counterforce, bool $advanced): array
+    {
+        if ($side === Rules::INSURGENCY) {
+            return !$counterforce ? GptWeights::REBEL
+                : ($advanced ? GptWeights::REBEL_ADVANCED : GptWeights::REBEL_COUNTERFORCE);
+        }
+        return !$counterforce ? GptWeights::EMPIRE
+            : ($advanced ? GptWeights::EMPIRE_ADVANCED : GptWeights::EMPIRE_COUNTERFORCE);
+    }
+
     /** Of `$legal` tokens, the one with the highest logit; the first of equals. */
     public static function argmax(array $logits, array $legal): int
     {
@@ -226,10 +241,10 @@ final class Gpt
      * @param array<int, array{id: int, presence: int}> $hand
      * @return array{placements: array<string, int[]>, resolve: ?string}
      */
-    public static function rebelTurn(Scenario $scenario, array $towns, array $hand): array
+    public static function rebelTurn(Scenario $scenario, array $towns, array $hand, bool $advanced = false): array
     {
         $counterforce = $scenario->counterforce;
-        $gpt = new self($counterforce ? GptWeights::REBEL_COUNTERFORCE : GptWeights::REBEL);
+        $gpt = new self(self::weightsFor(Rules::INSURGENCY, $counterforce, $advanced));
         $vocab = $gpt->vocab();
         $townIds = $vocab['town_ids'];
         $actionBase = (int) $vocab['action_base'];
@@ -331,9 +346,9 @@ final class Gpt
      * @param array<string, array> $towns
      * @return array{produce: array<string, int>, moves: array<int, array{from: string, to: string, count: int}>, resolve: ?string, disband: array<string, int>}
      */
-    public static function empireTurn(Scenario $scenario, array $towns): array
+    public static function empireTurn(Scenario $scenario, array $towns, bool $advanced = false): array
     {
-        $gpt = new self(GptWeights::EMPIRE_COUNTERFORCE);
+        $gpt = new self(self::weightsFor(Rules::EMPIRE, true, $advanced));
         $vocab = $gpt->vocab();
         $townIds = $vocab['town_ids'];
         $none = (int) $vocab['skip'];

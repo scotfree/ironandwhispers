@@ -4,6 +4,8 @@
     sim/.venv/bin/python -m gpt.export_weights empire gpt/runs/sp30c/empire_best.json
     sim/.venv/bin/python -m gpt.export_weights rebel-counterforce  gpt/checkpoints/cf8-rebel.json
     sim/.venv/bin/python -m gpt.export_weights empire-counterforce gpt/checkpoints/cf7-empire-best.json
+    sim/.venv/bin/python -m gpt.export_weights rebel-advanced  gpt/checkpoints/agpt2-rebel.json
+    sim/.venv/bin/python -m gpt.export_weights empire-advanced gpt/checkpoints/agpt2-empire.json
     npm run build    # compiles gpt/weights/*.json into modules/php/GptWeights.php
 
 Checkpoints live in the gitignored `gpt/runs/`; what ships is copied into
@@ -39,17 +41,18 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
     checkpoint = load_checkpoint(checkpoint_path)
     model = dict(checkpoint["model"])
     scenario = load_scenario(checkpoint.get("scenario", "baseline"), **checkpoint.get("overrides", {}))
-    if scenario.counterforce is not side.endswith("-counterforce"):
+    who, _, rules = side.partition("-")       # advanced: Counterforce with the mixed deck
+    if scenario.counterforce is not bool(rules) or (scenario.max_card_presence > 1) is not (rules == "advanced"):
         raise SystemExit(f"{checkpoint_path} was not trained under the rules {side} plays")
     # The PHP plays one kind of model a side under Counterforce, and would misread any other.
-    if side == "rebel-counterforce" and model.get("encoding") != "pair":
+    if who == "rebel" and rules and model.get("encoding") != "pair":
         raise SystemExit("only the pair encoding is ported to PHP for the Counterforce rebels")
-    if side == "empire-counterforce" and checkpoint.get("arch") != "t3fit":
+    if who == "empire" and rules and checkpoint.get("arch") != "t3fit":
         raise SystemExit("only t3fit is ported to PHP for the Counterforce Empire")
     if side.startswith("rebel"):
         config = rebel_config(scenario, **model)
         vocab = rebel_vocabulary(scenario, config["encoding"])
-    elif side == "empire-counterforce":
+    elif rules:
         config = t3_config(scenario, **model)      # the whole turn its own: GPT Empire-T3
         vocab = t3_vocabulary(scenario)
     else:
@@ -76,7 +79,7 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
         "vocab": {
             "town_ids": vocab.town_ids, "bos": vocab.bos,
             # T3 calls the same token "none": decline, or an unused march
-            "skip": vocab.none if side == "empire-counterforce" else vocab.skip,
+            "skip": vocab.none if who == "empire" and rules else vocab.skip,
             "action_base": vocab.action_base, "size": vocab.size,
         },
         "state_dict": {name: p.data.tolist() for name, p in config["state_dict"].items()},
@@ -90,7 +93,8 @@ def export(side: str, checkpoint_path: str, out: Path | None = None) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("side", choices=["rebel", "empire", "rebel-counterforce", "empire-counterforce"])
+    parser.add_argument("side", choices=["rebel", "empire", "rebel-counterforce", "empire-counterforce",
+                                         "rebel-advanced", "empire-advanced"])
     parser.add_argument("checkpoint")
     args = parser.parse_args()
     print(export(args.side, args.checkpoint))

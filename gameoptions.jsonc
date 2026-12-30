@@ -68,6 +68,12 @@
         "name": "MonoForce",
         "description": "MonoLoc for Counterforce: takes back locations it has lost and defends the ones it holds. Without Counterforce it plays as MonoLoc.",
         "tmdisplay": "MonoForce bot"
+      },
+      "7": {
+        "name": "E-AGPT",
+        "description": "The Advanced GPT: a small neural network making every Empire choice, trained with Counterforce, locations scoring and the Mixed rebel deck. Twelve Towns only.",
+        "tmdisplay": "E-AGPT bot",
+        "nobeginner": true
       }
     },
     "default": 0,
@@ -84,6 +90,26 @@
           "id": 103,
           "value": 1,
           "message": "The GPT bot was trained with locations scoring: choose Scoring: Presence and locations."
+        }
+      ],
+      "7": [
+        {
+          "type": "otheroption",
+          "id": 106,
+          "value": 0,
+          "message": "The Advanced GPT was trained on Twelve Towns and can only play that map."
+        },
+        {
+          "type": "otheroption",
+          "id": 103,
+          "value": 1,
+          "message": "The Advanced GPT was trained with locations scoring: choose Scoring: Presence and locations."
+        },
+        {
+          "type": "otheroption",
+          "id": 107,
+          "value": 1,
+          "message": "The Advanced GPT was trained under Counterforce: turn it on."
         }
       ]
     },
@@ -129,6 +155,12 @@
         "name": "MistForce",
         "description": "Mist2 for Counterforce: attacks locations the Empire has won and defends its own. Without Counterforce it plays as Mist2.",
         "tmdisplay": "MistForce bot"
+      },
+      "5": {
+        "name": "R-AGPT",
+        "description": "The Advanced GPT: a small neural network choosing every resolution and card, trained with Counterforce, locations scoring and the Mixed rebel deck. Twelve Towns only.",
+        "tmdisplay": "R-AGPT bot",
+        "nobeginner": true
       }
     },
     "default": 0,
@@ -145,6 +177,26 @@
           "id": 103,
           "value": 1,
           "message": "The GPT bot was trained with locations scoring: choose Scoring: Presence and locations."
+        }
+      ],
+      "5": [
+        {
+          "type": "otheroption",
+          "id": 106,
+          "value": 0,
+          "message": "The Advanced GPT was trained on Twelve Towns and can only play that map."
+        },
+        {
+          "type": "otheroption",
+          "id": 103,
+          "value": 1,
+          "message": "The Advanced GPT was trained with locations scoring: choose Scoring: Presence and locations."
+        },
+        {
+          "type": "otheroption",
+          "id": 107,
+          "value": 1,
+          "message": "The Advanced GPT was trained under Counterforce: turn it on."
         }
       ]
     },

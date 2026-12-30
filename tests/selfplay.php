@@ -41,7 +41,7 @@ $bot = match ($botName) {
     'glob2' => Game::BOT_GLOB2,
     'monolith' => Game::BOT_MONOLITH,
     'monoloc' => Game::BOT_MONOLOC,
-    'gpt' => Game::BOT_GPT,
+    'gpt' => Game::BOT_GPT, 'agpt' => Game::BOT_AGPT,
     'monoforce' => Game::BOT_MONOFORCE,
     default => Game::BOT_GLOB,
 };
@@ -49,7 +49,7 @@ $rebelName = (string) ($argv[3] ?? 'mist');
 $rebel = match ($rebelName) {
     'heuristic' => Game::REBEL_HEURISTIC,
     'mist2' => Game::REBEL_MIST2,
-    'gpt' => Game::REBEL_GPT,
+    'gpt' => Game::REBEL_GPT, 'agpt' => Game::REBEL_AGPT,
     'mistforce' => Game::REBEL_MISTFORCE,
     default => Game::REBEL_MIST,
 };

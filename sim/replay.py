@@ -435,24 +435,24 @@ def bot_turn(decision: Decision, empire: str = 'glob2', insurgency: str = 'mist2
     """
     state = copy.deepcopy(decision.before)
     name = empire if decision.side is Side.EMPIRE else insurgency
-    if name == GPT:
-        return gpt_bot(decision.side, state.scenario).choose(state)
+    if name in GPTS:
+        return gpt_bot(decision.side, state.scenario, name).choose(state)
     if decision.side is Side.EMPIRE:
         return EMPIRE_BOTS[name]().choose(state)
     return INSURGENCY_BOTS[name]().choose(state)
 
 
-GPT = 'gpt'
+GPTS = ('gpt', 'agpt')      # agpt: the Advanced GPT, for Counterforce with the mixed deck
 
 
-def gpt_bot(side: Side, scenario: Scenario):
+def gpt_bot(side: Side, scenario: Scenario, name: str = 'gpt'):
     """The shipped GPT bot for `side`, as BGA runs it.
 
     Imported here rather than at the top so the simulator still runs without
     `gpt/`: nothing else in `sim/` touches it, and only this option needs it.
     """
     from gpt.parity import shipped_bot
-    return shipped_bot('empire' if side is Side.EMPIRE else 'rebel', scenario)
+    return shipped_bot('empire' if side is Side.EMPIRE else 'rebel', scenario, advanced=name == 'agpt')
 
 
 def roads(turn: EmpireTurn) -> dict[tuple[str, str], int]:
@@ -463,11 +463,10 @@ def roads(turn: EmpireTurn) -> dict[tuple[str, str], int]:
     return out
 
 
-def shipped_weights(side: Side, scenario: Scenario) -> str:
+def shipped_weights(side: Side, scenario: Scenario, name: str = 'gpt') -> str:
     """The GPT weights in gpt/weights/ as `Game::botLabel` names them."""
-    from gpt.export_weights import WEIGHTS
-    name = ('empire' if side is Side.EMPIRE else 'rebel') + ('_counterforce' if scenario.counterforce else '')
-    record = json.loads((WEIGHTS / f'{name}.json').read_text())
+    from gpt.parity import shipped_record
+    record = shipped_record('empire' if side is Side.EMPIRE else 'rebel', scenario, name == 'agpt')
     return f"{record['source']} {record['exported']}"
 
 
@@ -513,9 +512,9 @@ def main() -> None:
     parser.add_argument('logs', nargs='+')
     parser.add_argument('--compare', action='store_true',
                         help='print what the bots would have done at every turn')
-    parser.add_argument('--empire-bot', choices=sorted(EMPIRE_BOTS) + [GPT],
+    parser.add_argument('--empire-bot', choices=[*sorted(EMPIRE_BOTS), *GPTS],
                         help='default: the bot the log names, or glob2')
-    parser.add_argument('--insurgency-bot', choices=sorted(INSURGENCY_BOTS) + [GPT],
+    parser.add_argument('--insurgency-bot', choices=[*sorted(INSURGENCY_BOTS), *GPTS],
                         help='default: the bot the log names, or mist2')
     args = parser.parse_args()
 
