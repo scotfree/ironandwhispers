@@ -766,6 +766,11 @@ the final checkpoints; `gpt/RESULTS.md` has the tables. Measured in PHP self-pla
 GPT beats MonoLoc 21.5 to 4.3 (99%), the Empire GPT edges Mist2 by 0.8 a game, and GPT against GPT is
 level. The Empire barely improves with more training or width; its limit looks like how few of the
 choices MonoLoc leaves to the model. **Logs are saved with the bookmark in `tools/save-log.html`** (2026-12-28), clicked on the table's Studio page; the file goes in `logs/`.
+**Beating off an attack scores since 2026-12-30** (Decision 13): under Counterforce the pieces destroyed pay whoever
+destroyed them, attacker or holder; the location's own value is still only for taking it. `defence_scores` in the
+simulator, on by default and off only to replay logs whose `gameEnding` lacks `defenceScores`. Every Counterforce
+win rate and GPT recorded before that date belongs to the old scoring. `gpt/lessons.py` tries other moves in a logged
+game's positions and nudges the Empire GPT to the better ones; why that failed under the old scoring is in `gpt/RESULTS.md`.
 **The mixed rebel deck is game option 108** (2026-12-29, Decision 14 in `design.md`): one 3, three 2s, 27 ones, 29 decoys, the
 same 60 cards and 36 presence. Decks other than the scenario's own live in `data/decks.json`; simulate with `--set deck=mixed`,
 and `gameEnding` carries the deck so a log can be replayed. The shipped GPT rebels read a 2 or 3 in hand as a 1 (`max_card`).

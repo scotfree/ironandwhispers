@@ -272,7 +272,7 @@
   },
 
   // Counterforce: a resolved location can be fought over again, its holder
-  // defending with the location's supply, and only a change of hands scores.
+  // defending with the location's supply. Whoever wins scores what they destroyed.
   // It also drops the settling at the end of the game (`final_settling`): the
   // two go together, because a rebel bot learned to stop resolving and collect
   // everything in the final sweep. See Game::OPT_COUNTERFORCE.
@@ -285,7 +285,7 @@
       },
       "1": {
         "name": "Yes",
-        "description": "A location that has been won can be taken back. Its holder adds its supply to their presence, and points are scored only when it changes hands. Locations still open at the end score nobody. In a solo game, choose MonoForce, MistForce or GPT: the other bots treat a won location as settled.",
+        "description": "A location that has been won can be taken back. Its holder adds its supply to their presence, and beating off an attack scores the presence it destroys. Locations still open at the end score nobody. In a solo game, choose MonoForce, MistForce or GPT: the other bots treat a won location as settled.",
         "tmdisplay": "Counterforce",
         "nobeginner": true
       }

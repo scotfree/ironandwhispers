@@ -52,9 +52,11 @@ function test_counterforce_the_holder_defends_with_the_towns_supply(): void
     assertSame(['insurgency', 1, 1, 2], [$taken['winner'], $taken['points'], $taken['locationPoints'], $taken['defence']]);
     // Three only tie it, and the Empire wins ties.
     $held = cfOutcome('empire', 1, [1, 1, 1]);
-    assertSame(['empire', 0, 0], [$held['winner'], $held['points'], $held['locationPoints']]);
+    // It scores the three agents it beat off, and nothing for ground already its own.
+    assertSame(['empire', 3, 0], [$held['winner'], $held['points'], $held['locationPoints']]);
     // The rebels' hold is as strong, though the town feeds the Empire nothing.
-    assertSame('insurgency', cfOutcome('insurgency', 2, [1])['winner']);
+    $dugIn = cfOutcome('insurgency', 2, [1]);
+    assertSame(['insurgency', 2, 0], [$dugIn['winner'], $dugIn['points'], $dugIn['locationPoints']]);
     $back = cfOutcome('insurgency', 3, [1]);
     assertSame(['empire', 1, 1], [$back['winner'], $back['points'], $back['locationPoints']]);
 }

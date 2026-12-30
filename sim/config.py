@@ -140,8 +140,14 @@ class Scenario:
     # exploratory, simulator only, not yet a game option). False: resolution is
     # permanent. True: either side may commit to a resolved town and declare
     # there again, the holder adding the town's supply to its side. The town
-    # switches hands but never becomes unresolved, and only a switch scores.
+    # switches hands but never becomes unresolved, and only a switch scores
+    # the town itself.
     counterforce: bool = False
+    # Whether a holder who beats off an attack scores the presence it destroys
+    # (Counterforce only). True is the rule since 2026-12-30: a piece lost pays
+    # the other side however it is lost. False is the rule before, kept so the
+    # games played under it still replay.
+    defence_scores: bool = True
     # Whether the end of the game resolves what is still standing (Decision 1).
     # True is the real rule. False (exploratory, 2026-12-25, simulator only):
     # open towns stay open and standing challenges lapse, so only a resolution
@@ -383,6 +389,7 @@ def load_scenario(scenario_id: str, **overrides) -> Scenario:
         claim_needs_presence=raw.get("claim_needs_presence", True),
         counterforce=raw.get("counterforce", False),
         final_settling=raw.get("final_settling", True),
+        defence_scores=raw.get("defence_scores", True),
     )
 
     for key, value in overrides.items():

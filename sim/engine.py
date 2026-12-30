@@ -280,15 +280,16 @@ def resolve_town(state: GameState, town_id: str, declared_by: Side | None) -> Si
     # locations, the town itself. Symmetric: either side, the same value. The
     # end-of-game sweep comes through here too, so it pays the value as well.
     #
-    # Only taking a town pays. Under Counterforce its holder may beat off a
-    # challenge, which costs the challenger what it committed and scores nothing.
+    # Pieces lost pay whoever destroyed them, whether the town was taken or
+    # (Counterforce) an attack on it was beaten off, as starvation pays too. The
+    # town's own value is for taking it: a holder is not paid for it again.
     previous_winner = town.winner
     taken = winner is not previous_winner
     points = location_points = 0
-    if taken:
+    if taken or state.scenario.defence_scores:
         points = card_presence if winner is Side.EMPIRE else troop_presence
-        if state.scenario.location_value:
-            location_points = state.scenario.town_value[town_id]
+    if taken and state.scenario.location_value:
+        location_points = state.scenario.town_value[town_id]
     state.scores[winner] += points + location_points
 
     stats.resolution(

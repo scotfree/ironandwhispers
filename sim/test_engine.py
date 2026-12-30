@@ -1156,9 +1156,31 @@ def test_counterforce_pays_in_full_every_time_a_town_switches():
     assert st.stats["empire_locations"] == 1 and st.stats["rebels_locations"] == 0
 
 
-def test_counterforce_beating_off_a_challenge_scores_nothing():
-    """Only a switch pays. The challenger still loses what it committed."""
+def test_counterforce_beating_off_a_challenge_scores_the_pieces_not_the_town():
+    """A piece lost pays the other side however it is lost (2026-12-30), for either holder."""
     st = state(counterforce=True, location_value=True)
+    st.towns["a"].troops = 1
+    resolve_town(st, "a", Side.EMPIRE)
+    before = dict(st.scores)
+    seed_pile(st, "a", presence=2)
+    resolve_town(st, "a", Side.INSURGENCY)          # whoever declares it
+    assert st.scores[Side.EMPIRE] == before[Side.EMPIRE] + 2
+    assert st.scores[Side.INSURGENCY] == before[Side.INSURGENCY]
+
+    st = state(counterforce=True, location_value=True)
+    seed_pile(st, "b", presence=2)
+    resolve_town(st, "b", Side.INSURGENCY)
+    before = dict(st.scores)
+    st.towns["b"].troops = 1
+    resolve_town(st, "b", Side.EMPIRE)              # 3 against 2 and the supply
+    assert st.scores[Side.INSURGENCY] == before[Side.INSURGENCY] + st.scenario.unit.presence
+    assert st.scores[Side.EMPIRE] == before[Side.EMPIRE]
+    assert st.towns["b"].troops == 0
+
+
+def test_counterforce_before_defence_scored_only_a_switch_paid():
+    """The rule logs from before 2026-12-30 were played under."""
+    st = state(counterforce=True, location_value=True, defence_scores=False)
     st.towns["a"].troops = 1
     resolve_town(st, "a", Side.EMPIRE)
     before = dict(st.scores)

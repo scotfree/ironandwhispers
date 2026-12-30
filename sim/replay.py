@@ -389,6 +389,12 @@ def plays_counterforce(notes: list[dict]) -> bool:
                for n in notes if n['type'] == 'gameEnding')
 
 
+def scores_defence(notes: list[dict]) -> bool:
+    """Whether beating off an attack scored: `gameEnding` says; not in a log from before 2026-12-30."""
+    return any((n.get('args') or {}).get('defenceScores') in (True, 1, '1')
+               for n in notes if n['type'] == 'gameEnding')
+
+
 def logged_deck(notes: list[dict]) -> dict[str, int] | None:
     """The rebel deck (game option 108), from `gameEnding`; None in a log from before it."""
     return next((n['args'].get('deck') for n in notes if n['type'] == 'gameEnding'), None)
@@ -405,7 +411,7 @@ def replay(log: dict, scenario: Scenario | None = None) -> Replay:
         'baseline', location_value=scores_locations(notes),
         # the option turns both on together; see Game::OPT_COUNTERFORCE
         counterforce=counterforce, final_settling=not counterforce,
-        claim_needs_presence=counterforce,
+        claim_needs_presence=counterforce, defence_scores=scores_defence(notes),
         **({'deck': deck} if deck else {}))
     replayer = _Replayer(log, scenario)
     replayer.run()

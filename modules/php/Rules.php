@@ -570,8 +570,9 @@ final class Rules
      *
      * `$holder` is who already holds the town, when it is being fought over
      * again (Counterforce). The holder adds `$defence`, the town's own supply,
-     * to its side of the comparison, and only a switch of hands pays: beating
-     * off a challenge costs the challenger its pieces and scores nothing.
+     * to its side of the comparison. The pieces destroyed pay whoever destroyed
+     * them, a holder beating off an attack included (2026-12-30); the town's
+     * value is only for taking it.
      *
      * @return array{winner: string, cardPresence: int, troopPresence: int, points: int, locationPoints: int, holder: ?string, defence: int}
      */
@@ -599,7 +600,7 @@ final class Rules
             'winner' => $winner,
             'cardPresence' => $cardPresence,
             'troopPresence' => $troopPresence,
-            'points' => $winner === $holder ? 0 : ($winner === self::EMPIRE ? $cardPresence : $troopPresence),
+            'points' => $winner === self::EMPIRE ? $cardPresence : $troopPresence,
             'locationPoints' => $winner === $holder ? 0 : $locationValue,
             'holder' => $holder,
             'defence' => $defence,

@@ -601,7 +601,7 @@ class Game extends \Bga\GameFramework\Table
         $this->bga->notify->all(
             'townResolved',
             match (true) {
-                $held => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} holds it, and nobody scores'),
+                $held => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} holds it, for ${points}'),
                 $outcome['holder'] !== null && $outcome['locationPoints'] > 0 => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} takes it back for ${points}, and ${locationPoints} for the location'),
                 $outcome['holder'] !== null => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} takes it back for ${points}'),
                 $outcome['locationPoints'] > 0 => clienttranslate('T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location'),

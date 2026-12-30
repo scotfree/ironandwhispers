@@ -155,6 +155,8 @@ class NextTurn extends GameState
             // Not shown: which rules the table played, for replaying its log.
             'counterforce' => $this->game->scenario()->counterforce,
             'deck' => $this->game->scenario()->deck,
+            // Beating off an attack scores (2026-12-30); absent in older logs.
+            'defenceScores' => true,
             'i18n' => ['reason'],
         ]);
 

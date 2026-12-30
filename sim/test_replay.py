@@ -46,6 +46,7 @@ BOTS = {
     '1025648': {'insurgency': 'gpt'},
     # A person's rebels against `cf7-empire-best`, the same day and the same warning.
     '1020258': {'empire': 'gpt'},
+    '1027768': {'empire': 'gpt'},
 }
 
 
