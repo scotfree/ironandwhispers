@@ -773,6 +773,7 @@ Both GPTs see a pile as what is face up plus 1 a hidden card (`encoding.looks_li
 deck would triple. **`agpt1` is a separate "Advanced GPT" pair training on this deck** (started 2026-12-29 from `cf8-rebel` and
 `cf7-empire-best`), and separate bots on BGA: **E-AGPT** (101 value 7) and **R-AGPT** (102 value 5), `agpt` in the simulator and
 logs, weights `gpt/weights/*_advanced.json`, exported as `rebel-advanced` and `empire-advanced`. The GPT entries are unchanged.
+They play `agpt2`'s weights: a third run, `agpt3`, went sideways rather than forward on both sides (`gpt/checkpoints/README.md`).
 Both need Counterforce, locations scoring and Twelve Towns; the mixed deck is advised, not enforced.
 **Every bot turn names its bot in the log** (`Game::botLabel`, on `cardsPlaced` and `empireMoved`): its name, a stamp of the bots'
 code and a GPT's weights. `sim.replay` prints it and compares against it; `node tools/bot-code.mjs --find <stamp>` gives the commit.
