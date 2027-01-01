@@ -126,7 +126,7 @@ export class Resolve {
                     .replace('${holder}', holder)
                     .replace('${n}', String(this.bga.gameui.gamedatas.scenario.towns[this.target].supply))}
                     ${mine
-                        ? _('Win and the attackers are removed, but you score nothing: it is already yours.')
+                        ? _('Win and the attackers are removed, and you score their presence. There is nothing more for the location: it is already yours.')
                         : _('Win and it changes hands, and you score as usual.')}</div>
                 <div class="iaw-hint">${_('It happens at once, and cannot be taken back.')}</div>`;
         }

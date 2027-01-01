@@ -389,6 +389,12 @@ def plays_counterforce(notes: list[dict]) -> bool:
                for n in notes if n['type'] == 'gameEnding')
 
 
+def scores_defence(notes: list[dict]) -> bool:
+    """Whether beating off an attack scored: `gameEnding` says; not in a log from before 2026-12-30."""
+    return any((n.get('args') or {}).get('defenceScores') in (True, 1, '1')
+               for n in notes if n['type'] == 'gameEnding')
+
+
 def logged_deck(notes: list[dict]) -> dict[str, int] | None:
     """The rebel deck (game option 108), from `gameEnding`; None in a log from before it."""
     return next((n['args'].get('deck') for n in notes if n['type'] == 'gameEnding'), None)
@@ -405,7 +411,7 @@ def replay(log: dict, scenario: Scenario | None = None) -> Replay:
         'baseline', location_value=scores_locations(notes),
         # the option turns both on together; see Game::OPT_COUNTERFORCE
         counterforce=counterforce, final_settling=not counterforce,
-        claim_needs_presence=counterforce,
+        claim_needs_presence=counterforce, defence_scores=scores_defence(notes),
         **({'deck': deck} if deck else {}))
     replayer = _Replayer(log, scenario)
     replayer.run()
@@ -435,24 +441,24 @@ def bot_turn(decision: Decision, empire: str = 'glob2', insurgency: str = 'mist2
     """
     state = copy.deepcopy(decision.before)
     name = empire if decision.side is Side.EMPIRE else insurgency
-    if name == GPT:
-        return gpt_bot(decision.side, state.scenario).choose(state)
+    if name in GPTS:
+        return gpt_bot(decision.side, state.scenario, name).choose(state)
     if decision.side is Side.EMPIRE:
         return EMPIRE_BOTS[name]().choose(state)
     return INSURGENCY_BOTS[name]().choose(state)
 
 
-GPT = 'gpt'
+GPTS = ('gpt', 'agpt')      # agpt: the Advanced GPT, for Counterforce with the mixed deck
 
 
-def gpt_bot(side: Side, scenario: Scenario):
+def gpt_bot(side: Side, scenario: Scenario, name: str = 'gpt'):
     """The shipped GPT bot for `side`, as BGA runs it.
 
     Imported here rather than at the top so the simulator still runs without
     `gpt/`: nothing else in `sim/` touches it, and only this option needs it.
     """
     from gpt.parity import shipped_bot
-    return shipped_bot('empire' if side is Side.EMPIRE else 'rebel', scenario)
+    return shipped_bot('empire' if side is Side.EMPIRE else 'rebel', scenario, advanced=name == 'agpt')
 
 
 def roads(turn: EmpireTurn) -> dict[tuple[str, str], int]:
@@ -463,11 +469,10 @@ def roads(turn: EmpireTurn) -> dict[tuple[str, str], int]:
     return out
 
 
-def shipped_weights(side: Side, scenario: Scenario) -> str:
+def shipped_weights(side: Side, scenario: Scenario, name: str = 'gpt') -> str:
     """The GPT weights in gpt/weights/ as `Game::botLabel` names them."""
-    from gpt.export_weights import WEIGHTS
-    name = ('empire' if side is Side.EMPIRE else 'rebel') + ('_counterforce' if scenario.counterforce else '')
-    record = json.loads((WEIGHTS / f'{name}.json').read_text())
+    from gpt.parity import shipped_record
+    record = shipped_record('empire' if side is Side.EMPIRE else 'rebel', scenario, name == 'agpt')
     return f"{record['source']} {record['exported']}"
 
 
@@ -513,9 +518,9 @@ def main() -> None:
     parser.add_argument('logs', nargs='+')
     parser.add_argument('--compare', action='store_true',
                         help='print what the bots would have done at every turn')
-    parser.add_argument('--empire-bot', choices=sorted(EMPIRE_BOTS) + [GPT],
+    parser.add_argument('--empire-bot', choices=[*sorted(EMPIRE_BOTS), *GPTS],
                         help='default: the bot the log names, or glob2')
-    parser.add_argument('--insurgency-bot', choices=sorted(INSURGENCY_BOTS) + [GPT],
+    parser.add_argument('--insurgency-bot', choices=[*sorted(INSURGENCY_BOTS), *GPTS],
                         help='default: the bot the log names, or mist2')
     args = parser.parse_args()
 

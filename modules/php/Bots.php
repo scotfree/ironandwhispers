@@ -906,11 +906,12 @@ final class Bots
             + $bonus - Rules::cardPresence($town) + 1;
     }
 
-    /** MistForceInsurgency._prize: what taking this town would score. */
+    /** MistForceInsurgency._prize: what winning here would score: the garrison, and the town if it is being taken. */
     private static function mistForcePrize(Scenario $scenario, array $town, string $townId): int
     {
+        $taking = $town['winner'] !== Rules::INSURGENCY;
         return Rules::troopPresence((int) $town['troops'], $scenario->unitPresence())
-            + ($scenario->locationValue ? (int) $scenario->towns[$townId]['value'] : 0);
+            + ($scenario->locationValue && $taking ? (int) $scenario->towns[$townId]['value'] : 0);
     }
 
     /** MistForceInsurgency._resolution */
@@ -929,10 +930,9 @@ final class Bots
                 && !self::mistForceWinsByClosing($scenario, $board, $townId, $scores)) {
                 continue;
             }
-            $taking = $town['winner'] !== Rules::INSURGENCY;
             $key = [
-                $taking ? 1 : 0,
-                $taking ? self::mistForcePrize($scenario, $town, $townId) : (int) $town['troops'],
+                self::mistForcePrize($scenario, $town, $townId),
+                $town['winner'] !== Rules::INSURGENCY ? 1 : 0,
                 self::mistAdjacentOccupied($board, $town),
                 $townId,
             ];
@@ -2203,16 +2203,17 @@ final class Bots
         return !empty($board[array_key_first($board)]['force']);
     }
 
-    /** MonoForceEmpire._prize: expected points for a town the Empire does not hold. */
+    /** MonoForceEmpire._prize: expected points for winning here: the cards, and the town if it is being taken. */
     private static function monoForcePrize(Scenario $scenario, array $belief, array $board, string $townId): float
     {
         return self::estimate($belief, $board[$townId])
-            + ($scenario->locationValue ? (int) $scenario->towns[$townId]['value'] : 0);
+            + ($scenario->locationValue && $board[$townId]['winner'] !== Rules::EMPIRE
+                ? (int) $scenario->towns[$townId]['value'] : 0);
     }
 
     /**
-     * MonoForceEmpire._resolution: the richest certain win, and failing any,
-     * beating off a challenge in a town that could fall next turn.
+     * MonoForceEmpire._resolution: the richest certain win, beating off a
+     * challenge included, unless it is one that could not fall next turn.
      */
     private static function monoForceResolution(Scenario $scenario, array $board): ?string
     {
@@ -2228,15 +2229,12 @@ final class Bots
             if ($strength < $worst) {
                 continue;
             }
-            if ($town['winner'] === Rules::EMPIRE) {
-                if ($strength >= $worst + $reach) {
-                    continue;   // still safe after another whole hand
-                }
-                $key = [0, 0.0, (int) $town['troops'], $townId];
-            } else {
-                $key = [1, self::monoForcePrize($scenario, $belief, $board, $townId),
-                        Rules::townProduction($town), $townId];
+            $taking = $town['winner'] !== Rules::EMPIRE;
+            if (!$taking && $strength >= $worst + $reach) {
+                continue;   // still safe after another whole hand
             }
+            $key = [self::monoForcePrize($scenario, $belief, $board, $townId), $taking ? 1 : 0,
+                    Rules::townProduction($town), $townId];
             if ($bestKey === null || $key > $bestKey) {
                 $best = $townId;
                 $bestKey = $key;

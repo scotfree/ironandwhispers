@@ -49,10 +49,18 @@ EMPIRE_FIXTURE = FIXTURES / "gpt_empire_parity.jsonl"
 COUNTERFORCE = dict(counterforce=True, final_settling=False, location_value=True)
 
 
-def load(side: str, scenario):
+def shipped_record(side: str, scenario, advanced: bool = False) -> dict:
+    """What `gpt/weights/` ships for `side` ("rebel" or "empire") under this scenario's rules.
+
+    `advanced` is the Advanced GPT, a second pair for Counterforce, trained on the mixed deck.
+    """
+    rules = "" if not scenario.counterforce else "_advanced" if advanced else "_counterforce"
+    return json.loads((WEIGHTS / f"{side}{rules}.json").read_text())
+
+
+def load(side: str, scenario, advanced: bool = False):
     """The shipped weights for `side` under this scenario's rules."""
-    name = f"{side}_counterforce" if scenario.counterforce else side
-    record = json.loads((WEIGHTS / f"{name}.json").read_text())
+    record = shipped_record(side, scenario, advanced)
     m = record["model"]
     if side == "rebel":
         config = rebel_config(scenario, n_embd=m["n_embd"], n_head=m["n_head"], n_layer=m["n_layer"],
@@ -66,20 +74,20 @@ def load(side: str, scenario):
     return config
 
 
-def shipped_vocabulary(scenario, config):
+def shipped_vocabulary(scenario, config, advanced: bool = False):
     """The rebels' vocabulary, reading a card stronger than any the model trained with as its best."""
     vocab = rebel_vocabulary(scenario, config["encoding"])
-    name = "rebel_counterforce" if scenario.counterforce else "rebel"
-    vocab.max_card = json.loads((WEIGHTS / f"{name}.json").read_text())["max_card"]
+    vocab.max_card = shipped_record("rebel", scenario, advanced)["max_card"]
     return vocab
 
 
-def shipped_bot(side: str, scenario, rng: random.Random | None = None):
+def shipped_bot(side: str, scenario, rng: random.Random | None = None, advanced: bool = False):
     """The bot BGA runs for `side` ("rebel" or "empire"): the shipped weights, greedy."""
     rng = rng or random.Random(0)
-    config = load(side, scenario)
+    config = load(side, scenario, advanced)
     if side == "rebel":
-        return GptPolicy(config=config, vocab=shipped_vocabulary(scenario, config), hand_size=scenario.hand_size, rng=rng, greedy=True)
+        return GptPolicy(config=config, vocab=shipped_vocabulary(scenario, config, advanced), hand_size=scenario.hand_size,
+                         rng=rng, greedy=True)
     if scenario.counterforce:
         return GptEmpireT3Policy(config=config, vocab=t3_vocabulary(scenario), rng=rng, greedy=True, fit_builds=True)
     return ClaimingMonoLoc(EmpireChooser(config, empire_vocabulary(scenario), rng=rng, greedy=True), rng)
@@ -98,9 +106,9 @@ def describe(state) -> dict:
     }
 
 
-def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5):
+def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5, advanced: bool = False):
     """Positions from greedy GPT-against-GPT games, each side's at its own turn."""
-    rv = shipped_vocabulary(scenario, rebel_cfg)
+    rv = shipped_vocabulary(scenario, rebel_cfg, advanced)
     for g in range(games):
         rng = random.Random(seed + g)
         rebel = GptPolicy(config=rebel_cfg, vocab=rv, hand_size=scenario.hand_size, rng=rng)
@@ -120,8 +128,8 @@ def played_positions(scenario, rebel_cfg, empire_cfg, games: int, seed: int = 5)
                 apply_empire_turn(state, empire.choose(state))
 
 
-def rebel_decision(config, scenario, state) -> dict:
-    vocab = shipped_vocabulary(scenario, config)
+def rebel_decision(config, scenario, state, advanced: bool = False) -> dict:
+    vocab = shipped_vocabulary(scenario, config, advanced)
     # number the hand the way the PHP reader does, so a placement maps back to an index
     state.hand = [Card(uid=HAND_UID + i, type_id=c.type_id, presence=c.presence)
                   for i, c in enumerate(state.hand)]
@@ -169,10 +177,13 @@ def main() -> None:
     record(load_scenario("baseline", **COUNTERFORCE),
            FIXTURES / "gpt_rebel_counterforce_parity.jsonl",
            FIXTURES / "gpt_empire_counterforce_parity.jsonl")
+    record(load_scenario("baseline", deck="mixed", **COUNTERFORCE),
+           FIXTURES / "gpt_rebel_advanced_parity.jsonl",
+           FIXTURES / "gpt_empire_advanced_parity.jsonl", advanced=True)
 
 
-def record(scenario, rebel_fixture: Path, empire_fixture: Path) -> None:
-    rebel_cfg, empire_cfg = load("rebel", scenario), load("empire", scenario)
+def record(scenario, rebel_fixture: Path, empire_fixture: Path, advanced: bool = False) -> None:
+    rebel_cfg, empire_cfg = load("rebel", scenario, advanced), load("empire", scenario, advanced)
     rebel_lines, empire_lines = [], []
     rng = random.Random(11)
 
@@ -182,13 +193,13 @@ def record(scenario, rebel_fixture: Path, empire_fixture: Path) -> None:
         hand_state.hand = deal(scenario, rng)
         hand_state.to_move = Side.INSURGENCY
         rebel_lines.append({"scenario": "baseline", "position": position,
-                            **rebel_decision(rebel_cfg, scenario, hand_state)})
+                            **rebel_decision(rebel_cfg, scenario, hand_state, advanced)})
         empire_lines.append({"scenario": "baseline", "position": position,
                              **empire_decision(empire_cfg, scenario, state.clone())})
 
     taken = {"rebel": 0, "empire": 0}
     sample = random.Random(3)
-    for side, state in played_positions(scenario, rebel_cfg, empire_cfg, games=40):
+    for side, state in played_positions(scenario, rebel_cfg, empire_cfg, games=40, advanced=advanced):
         if taken[side] >= 150 or sample.random() > 0.5:
             continue
         snapshot = state.clone()
@@ -196,7 +207,7 @@ def record(scenario, rebel_fixture: Path, empire_fixture: Path) -> None:
         if side == "rebel":
             snapshot.hand = list(state.hand)
             rebel_lines.append({"scenario": "baseline", "position": describe(snapshot),
-                                **rebel_decision(rebel_cfg, scenario, snapshot)})
+                                **rebel_decision(rebel_cfg, scenario, snapshot, advanced)})
         else:
             empire_lines.append({"scenario": "baseline", "position": describe(snapshot),
                                  **empire_decision(empire_cfg, scenario, snapshot)})

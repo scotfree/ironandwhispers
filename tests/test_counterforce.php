@@ -52,9 +52,11 @@ function test_counterforce_the_holder_defends_with_the_towns_supply(): void
     assertSame(['insurgency', 1, 1, 2], [$taken['winner'], $taken['points'], $taken['locationPoints'], $taken['defence']]);
     // Three only tie it, and the Empire wins ties.
     $held = cfOutcome('empire', 1, [1, 1, 1]);
-    assertSame(['empire', 0, 0], [$held['winner'], $held['points'], $held['locationPoints']]);
+    // It scores the three agents it beat off, and nothing for ground already its own.
+    assertSame(['empire', 3, 0], [$held['winner'], $held['points'], $held['locationPoints']]);
     // The rebels' hold is as strong, though the town feeds the Empire nothing.
-    assertSame('insurgency', cfOutcome('insurgency', 2, [1])['winner']);
+    $dugIn = cfOutcome('insurgency', 2, [1]);
+    assertSame(['insurgency', 2, 0], [$dugIn['winner'], $dugIn['points'], $dugIn['locationPoints']]);
     $back = cfOutcome('insurgency', 3, [1]);
     assertSame(['empire', 1, 1], [$back['winner'], $back['points'], $back['locationPoints']]);
 }
@@ -249,6 +251,16 @@ function test_mistforce_decides_exactly_what_the_simulator_decides(): void
 {
     $wrong = cfDisagreements('mistforce_parity.jsonl',
         static fn($s, $towns, $hand, $scores) => Bots::mistForceInsurgencyTurn($s, $towns, $hand, $scores));
+    assertSame([], array_slice($wrong, 0, 5), count($wrong) . ' positions disagree');
+}
+
+function test_the_advanced_gpts_decide_exactly_what_the_python_decides(): void
+{
+    $mixed = Scenario::load('baseline', CF_RULES + ['deck' => 'mixed']);
+    $wrong = array_merge(
+        cfDisagreements('gpt_rebel_advanced_parity.jsonl', static fn($s, $towns, $hand) => Gpt::rebelTurn($mixed, $towns, $hand, true)),
+        cfDisagreements('gpt_empire_advanced_parity.jsonl', static fn($s, $towns) => Gpt::empireTurn($mixed, $towns, true)),
+    );
     assertSame([], array_slice($wrong, 0, 5), count($wrong) . ' positions disagree');
 }
 

@@ -228,7 +228,9 @@ export class Help {
         // With location value (option 103) a walkover is worth something, so the
         // line about there being no prize only applies to capture-only scoring.
         const scored = this.withIcons(held
-            ? _('and beat off the attack. Nobody scores: the ${town} location did not change hands')
+            ? (result.points > 0
+                ? _('and beat off the attack, scoring ${points} ${presence} presence').replace('${points}', String(result.points))
+                : _('and beat off the attack, which was all decoys and scores nothing'))
             : result.locationPoints > 0
             ? (result.points > 0
                 ? _('and scored ${points} ${presence} presence and ${value} for the ${town} location')

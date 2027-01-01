@@ -16,9 +16,9 @@ use Bga\Games\IronAndWhispers\Game;
 use Bga\Games\IronAndWhispers\States\EndScore;
 
 const EMPIRES = ['glob' => Game::BOT_GLOB, 'heuristic' => Game::BOT_HEURISTIC, 'monoloc' => Game::BOT_MONOLOC,
-    'gpt' => Game::BOT_GPT, 'monoforce' => Game::BOT_MONOFORCE];
+    'gpt' => Game::BOT_GPT, 'agpt' => Game::BOT_AGPT, 'monoforce' => Game::BOT_MONOFORCE];
 const REBELS = ['mist' => Game::REBEL_MIST, 'heuristic' => Game::REBEL_HEURISTIC, 'mist2' => Game::REBEL_MIST2,
-    'gpt' => Game::REBEL_GPT, 'mistforce' => Game::REBEL_MISTFORCE];
+    'gpt' => Game::REBEL_GPT, 'agpt' => Game::REBEL_AGPT, 'mistforce' => Game::REBEL_MISTFORCE];
 
 $game = newGame(seed: (int) ($argv[3] ?? 1), botOption: EMPIRES[$argv[1] ?? 'glob'],
     rebelOption: REBELS[$argv[2] ?? 'mist'], locationValue: Game::LOCATION_VALUE_ON,

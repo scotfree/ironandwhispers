@@ -766,12 +766,21 @@ the final checkpoints; `gpt/RESULTS.md` has the tables. Measured in PHP self-pla
 GPT beats MonoLoc 21.5 to 4.3 (99%), the Empire GPT edges Mist2 by 0.8 a game, and GPT against GPT is
 level. The Empire barely improves with more training or width; its limit looks like how few of the
 choices MonoLoc leaves to the model. **Logs are saved with the bookmark in `tools/save-log.html`** (2026-12-28), clicked on the table's Studio page; the file goes in `logs/`.
+**Beating off an attack scores since 2026-12-30** (Decision 13): under Counterforce the pieces destroyed pay whoever
+destroyed them, attacker or holder; the location's own value is still only for taking it. `defence_scores` in the
+simulator, on by default and off only to replay logs whose `gameEnding` lacks `defenceScores`. Every Counterforce
+win rate and GPT recorded before that date belongs to the old scoring. `gpt/lessons.py` tries other moves in a logged
+game's positions and nudges the Empire GPT to the better ones; why that failed under the old scoring is in `gpt/RESULTS.md`.
 **The mixed rebel deck is game option 108** (2026-12-29, Decision 14 in `design.md`): one 3, three 2s, 27 ones, 29 decoys, the
 same 60 cards and 36 presence. Decks other than the scenario's own live in `data/decks.json`; simulate with `--set deck=mixed`,
 and `gameEnding` carries the deck so a log can be replayed. The shipped GPT rebels read a 2 or 3 in hand as a 1 (`max_card`).
 Both GPTs see a pile as what is face up plus 1 a hidden card (`encoding.looks_like`), not the most it could hold, which a 3 in the
 deck would triple. **`agpt1` is a separate "Advanced GPT" pair training on this deck** (started 2026-12-29 from `cf8-rebel` and
-`cf7-empire-best`); the pair on BGA is unchanged.
+`cf7-empire-best`), and separate bots on BGA: **E-AGPT** (101 value 7) and **R-AGPT** (102 value 5), `agpt` in the simulator and
+logs, weights `gpt/weights/*_advanced.json`, exported as `rebel-advanced` and `empire-advanced`. The GPT entries are unchanged.
+They play `agpt4`'s weights (2026-12-30), the first pair trained since beating off an attack scores: the Empire's hopeless
+attacks fell from 1.7 a game to 0.15. MistForce still beats it, and it is no better than `agpt2` against either Mist bot (`gpt/checkpoints/README.md`).
+Both need Counterforce, locations scoring and Twelve Towns; the mixed deck is advised, not enforced.
 **Every bot turn names its bot in the log** (`Game::botLabel`, on `cardsPlaced` and `empireMoved`): its name, a stamp of the bots'
 code and a GPT's weights. `sim.replay` prints it and compares against it; `node tools/bot-code.mjs --find <stamp>` gives the commit.
 It can be read in a log by anyone at the table, so nothing about a hand may go in it.

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from .engine import Side
-from .replay import GPT, ReplayMismatch, bot_turn, load, replay, same, shipped_weights
+from .replay import GPTS, ReplayMismatch, bot_turn, load, replay, same, shipped_weights
 
 LOGS = sorted((Path(__file__).resolve().parent.parent / 'logs').glob('*.json'))
 
@@ -46,6 +46,7 @@ BOTS = {
     '1025648': {'insurgency': 'gpt'},
     # A person's rebels against `cf7-empire-best`, the same day and the same warning.
     '1020258': {'empire': 'gpt'},
+    '1027768': {'empire': 'gpt'},
 }
 
 
@@ -56,7 +57,7 @@ def plays_like(decision, bots) -> bool:
     shows that order, only which cards went where.
     """
     names = bots.get('empire', 'glob2'), bots.get('insurgency', 'mist2')
-    if decision.side is Side.EMPIRE or names[1] != 'gpt':
+    if decision.side is Side.EMPIRE or names[1] not in GPTS:
         return same(decision, decision.turn, bot_turn(decision, *names))
 
     def values(turn, hand):
@@ -84,8 +85,8 @@ def test_a_bot_turn_in_a_real_game_is_what_the_simulator_bot_would_play(path):
     for decision in bot_turns:
         if decision.bot:
             bots = {decision.side.value: decision.bot['name']}
-            if (decision.bot['name'] == GPT and decision.bot['weights']
-                    != shipped_weights(decision.side, decision.before.scenario)):
+            if (decision.bot['name'] in GPTS and decision.bot['weights']
+                    != shipped_weights(decision.side, decision.before.scenario, decision.bot['name'])):
                 pytest.skip('played against GPT weights that no longer ship')
         assert plays_like(decision, bots), (
             f'R{decision.round} {decision.side.value}: the PHP bot and the simulator bot disagree')
@@ -116,14 +117,15 @@ def test_a_log_that_disagrees_with_the_rules_is_caught():
 
 
 def test_a_log_with_another_deck_is_replayed_with_that_deck():
-    """`php tests/dump_log.php gpt gpt 2 counterforce mixed`; regenerate it with new GPT weights."""
+    """`php tests/dump_log.php agpt agpt 2 counterforce mixed`; regenerate it with new GPT weights."""
     result = load(LOGS[0].parent.parent / 'tests' / 'fixtures' / 'mixed_deck_log.json')
     assert result.final.scenario.deck['influence3'] == 1
     placed = [d.before.hand[i].presence for d in result.decisions if d.side is Side.INSURGENCY
               for ids in d.turn.placements.values() for i in ids]
     assert max(placed) > 1
     for decision in result.decisions:
-        assert plays_like(decision, {'empire': 'gpt', 'insurgency': 'gpt'}), f'R{decision.round} {decision.side.value}'
+        assert decision.bot['weights'] == shipped_weights(decision.side, decision.before.scenario, 'agpt')
+        assert plays_like(decision, {'empire': 'agpt', 'insurgency': 'agpt'}), f'R{decision.round} {decision.side.value}'
 
 
 def test_both_sides_of_a_game_are_labelled_by_who_played_them():
@@ -174,6 +176,6 @@ def test_a_php_game_between_the_shipped_gpts_replays_turn_for_turn():
     result = load(LOGS[0].parent.parent / 'tests' / 'fixtures' / 'counterforce_gpt_log.json')
     assert result.final.stats['troops_starved'] > 0
     for decision in result.decisions:
-        assert decision.bot['name'] == GPT
+        assert decision.bot['name'] == 'gpt'
         assert decision.bot['weights'] == shipped_weights(decision.side, decision.before.scenario)
         assert plays_like(decision, {'empire': 'gpt', 'insurgency': 'gpt'}), f'R{decision.round} {decision.side.value}'

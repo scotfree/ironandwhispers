@@ -251,3 +251,38 @@ alike in the score.
    of, and it is one more binned field.
 4. **Then lengthen the run.** `lowlr` was still improving when its budget ran
    out, and nothing here has been trained for more than an hour.
+
+## Teaching the Empire about held ground from a real game (2026-12-30)
+
+Table 1025759: a person beat E-AGPT (`agpt2-empire`) 11-5, partly because it kept attacking locations whose holder's
++2 it could not overcome. In new games it makes about 1.7 attacks a game that cannot win, and MonoForce makes none.
+`gpt/lessons.py` tries other whole turns in chosen positions, plays each on with the unseen cards dealt again, and
+nudges the policy towards the ones that did better. Averages over six rebels, 150-200 games each, mixed deck:
+
+| Empire | Wins | Hopeless attacks a game |
+|---|---|---|
+| `agpt2` | 53-54% | 1.7 |
+| taught from the one game's ten turns | 49% | 1.71 |
+| taught from 300 similar self-play positions as well, gently / strongly | 51% / 48% | 1.54 / 1.82 |
+| copied from a throwaway `agpt2` that is not allowed them (a test, not a bot) | 54% | 0.41 |
+
+The one game was memorised, not generalised. The 300 positions said why nothing moves: where the attack was hopeless,
+not making it gained nothing on average (-0.09 points), since a beaten-off attack scores nothing and this
+Empire does nothing useful with the troops it saves. The last row says the network is big enough to learn the idea.
+What is missing is a reason to, not capacity or examples. None of these is on BGA.
+
+### The same lessons once beating off an attack scores
+
+`defence_scores` pays the holder for what a failed attack loses. In the same kind of positions, not making the hopeless
+attack now gains +1.73 points on average where it gained -0.09. The nudge alone still moved little (`agpt2` 45% to 48%,
+`agpt3` level at 49%). Two hours of self-play from the nudged `agpt3` moved a lot:
+
+| Empire, new scoring | Wins | Hopeless attacks a game |
+|---|---|---|
+| `agpt2` | 45% | 1.66 |
+| `agpt3` | 49% | 1.26 |
+| `agpt4` | 67% | 0.15 |
+
+In table 1025759's round 7 it now declines the attack. Nothing here separates the nudge from the scoring or the doubled
+entropy: there was no run without the nudge. The whole gain is against GPT rebels. Against MistForce it wins 20% and
+against Mist2 33%, no better than `agpt2`, though both are in its training pool.

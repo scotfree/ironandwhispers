@@ -291,7 +291,7 @@ class HeuristicInsurgency:
             card_presence = state.card_presence_in(town.id)
             troop_presence = troop_presence_of(town.id)
             if town.winner is Side.INSURGENCY:
-                continue  # already ours: beating off a challenge scores nothing
+                continue  # already ours, and this bot only looks for ground to take
             needed = troop_presence + _defense_bonus(state, town)
             if card_presence > needed and troop_presence > best_value:
                 best_value, resolve = troop_presence, town.id
@@ -331,7 +331,7 @@ class HeuristicEmpire:
             if town.troops <= 0:
                 continue
             if town.winner is Side.EMPIRE:
-                continue  # already ours: beating off a challenge scores nothing
+                continue  # already ours, and this bot only looks for ground to take
             estimate = belief.estimated_presence(town.id)
             troop_presence = town.troops * state.scenario.unit.presence
             needed = estimate * self.confidence + _defense_bonus(state, town)
@@ -1417,8 +1417,9 @@ class MonoForceEmpire(MonoLocEmpire):
     2. **Rebel-won ground is a target.** The army marches on it when it is
        certain to beat the cards and the bonus together. It is no longer a
        refuge: a troop standing there can be beaten.
-    3. **Beating off a challenge** is worth a turn's resolution only when
-       nothing pays and the town could fall next turn.
+    3. **Beating off a challenge** pays the presence it destroys, so it is
+       weighed against taking a town, by the points expected from each. One
+       that could not fall next turn can wait.
 
     4. **Reinforce before retreating** (2026-12-26, from table 1026027, where a
        person beat the rebel GPT 17-4). A garrison its pile could beat is made
@@ -1602,8 +1603,9 @@ class MonoForceEmpire(MonoLocEmpire):
 
     @staticmethod
     def _prize(board: GameState, belief: EmpireBelief, town) -> float:
-        """Expected points for taking a town the Empire does not hold."""
-        value = board.scenario.town_value[town.id] if board.scenario.location_value else 0
+        """Expected points for winning here: the cards, and the town if it is being taken."""
+        value = (board.scenario.town_value[town.id]
+                 if board.scenario.location_value and town.winner is not Side.EMPIRE else 0)
         return belief.estimated_presence(town.id) + value
 
     def _resolution(self, board: GameState) -> str | None:
@@ -1621,10 +1623,13 @@ class MonoForceEmpire(MonoLocEmpire):
             if town.winner is Side.EMPIRE:
                 if strength >= self.worst_case(board, town) + reach:
                     continue  # still safe after another whole hand
-                key = (0, 0.0, town.troops, town_id)
+                taking = False
             else:
-                prize = self._prize(board, belief, town)
-                key = (1, prize, town_production(board, town_id), town_id)
+                taking = True
+            if taking or board.scenario.defence_scores:
+                key = (1, self._prize(board, belief, town), taking, town_production(board, town_id), town_id)
+            else:
+                key = (0, 0.0, taking, town.troops, town_id)
             if best_key is None or key > best_key:
                 best, best_key = town_id, key
         return best
@@ -1962,7 +1967,9 @@ class MistForceInsurgency(Mist2Insurgency):
 
     @staticmethod
     def _prize(board: GameState, town) -> int:
-        value = board.scenario.town_value[town.id] if board.scenario.location_value else 0
+        """Points for winning here: the garrison, and the town if it is being taken."""
+        value = (board.scenario.town_value[town.id]
+                 if board.scenario.location_value and town.winner is not Side.INSURGENCY else 0)
         return board.troop_presence_in(town.id) + value
 
     def _resolution(self, board: GameState) -> str | None:
@@ -1977,7 +1984,7 @@ class MistForceInsurgency(Mist2Insurgency):
             if closing and not town.resolved and not self._wins_by_closing(board, town_id):
                 continue
             taking = town.winner is not Side.INSURGENCY
-            key = (taking, self._prize(board, town) if taking else town.troops,
+            key = (taking or board.scenario.defence_scores, self._prize(board, town), taking,
                    _adjacent_occupied(board, town), town_id)
             if best_key is None or key > best_key:
                 best, best_key = town_id, key

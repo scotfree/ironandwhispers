@@ -37,7 +37,7 @@ function test_the_gpt_rebels_play_a_two_or_a_three_as_a_one(): void
 function test_whole_games_with_another_deck_finish(): void
 {
     $pairs = [
-        [Game::BOT_GPT, Game::REBEL_GPT], [Game::BOT_MONOFORCE, Game::REBEL_MISTFORCE],
+        [Game::BOT_GPT, Game::REBEL_GPT], [Game::BOT_AGPT, Game::REBEL_AGPT], [Game::BOT_MONOFORCE, Game::REBEL_MISTFORCE],
         [Game::BOT_MONOLOC, Game::REBEL_MIST2], [Game::BOT_GLOB, Game::REBEL_MIST],
         [Game::BOT_HEURISTIC, Game::REBEL_HEURISTIC], [Game::BOT_GLOB2, Game::REBEL_GPT],
     ];

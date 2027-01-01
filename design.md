@@ -314,10 +314,19 @@ Map and scenario are split because every parameter is still a guess. The separat
 
 Decision 3 made a resolution final. Under this option either side may commit to a resolved
 location again and resolve it again. Its holder adds the location's **supply** to its presence, so
-dug-in ground costs more than open ground; the bonus is fixed, not cumulative. Points are paid only
-when it **changes hands**: a holder who beats off an attack scores nothing, and may declare only
-while there is an attack to beat off. A location never becomes open again, which is what keeps the
+dug-in ground costs more than open ground; the bonus is fixed, not cumulative. The pieces
+destroyed score for whoever destroyed them, **whether the attack wins or is beaten off**; the location's own value,
+when locations score, is only for taking it. A holder may declare only while there is an attack to beat off. A location never becomes open again, which is what keeps the
 board a clock — the game still ends the turn every location has been resolved.
+
+**Beating off an attack scored nothing until 2026-12-30.** Starved troops scored and troops lost in a failed
+attack did not, which was inconsistent: a piece lost should pay the other side however it is lost. It also hid the
+cost of a hopeless attack. The trained Empire made about 1.7 a game and could not be taught out of it, because not
+attacking gained it nothing (`gpt/RESULTS.md`). Under the old scoring two trained GPTs finished about 9-9; the same
+two finish about 16-16 under the new, so each side had been losing 7 to 8 points a game that nobody was paid for. The
+balance between them barely moved (Empire 52% to 48% for one pair, 44% to 48% for another). Paying a holder for the
+*location* again was left out: that belongs to scoring for holding ground, a much larger change. `defence_scores`
+in the simulator is the switch, off only to replay older logs.
 
 **The final settling goes with it.** Normally whatever is still open resolves at once when the game
 ends (Decision 1). A trained rebel stopped resolving altogether, ran the deck out, and collected

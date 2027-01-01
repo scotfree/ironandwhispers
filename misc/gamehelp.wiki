@@ -64,7 +64,7 @@ At the end, every location still open resolves at once, by the normal rules. A l
 
 * '''Locations score''': the winner of a resolution also scores 1 point for the location itself, whichever side wins. Starvation never scores a location.
 * '''Rebels may hold cards''': the Rebels may place any part of their hand, or none, and draw 3 every turn whatever they kept. The Empire always sees how many cards they hold. The game still ends when the deck runs out.
-* '''Counterforce''': a location that has been won can be fought over again. Its holder adds its supply to their presence there, and points are scored only when it changes hands. When the game ends, locations still open score nobody.
+* '''Counterforce''': a location that has been won can be fought over again. Its holder adds its supply to their presence there, and beating off an attack scores the presence it destroys, just as a successful attack does. When the game ends, locations still open score nobody.
 * '''Solo play''': against an Empire bot or a Rebels bot. The option list describes how each bot plays.
 
 == Tips ==

@@ -330,7 +330,7 @@ final class Material
         'scenarios/counterforce.json' => [
             'id' => 'counterforce',
             'label' => 'Counterforce',
-            'notes' => 'Baseline MVP with counterforce on. A resolved town can be challenged and switch hands, any number of times; it never becomes unresolved again. Only a switch scores, in full each time; beating off a challenge scores nothing. The holder adds the town\'s supply value to its side. The game still ends once every town is resolved. Kept for the simulator: on BGA the rule is game option 107, laid over whichever map the table plays, and it also turns final_settling off. Exploratory, not tuned.',
+            'notes' => 'Baseline MVP with counterforce on. A resolved town can be challenged and switch hands, any number of times; it never becomes unresolved again. Whoever wins scores the presence destroyed, a holder beating off a challenge included; only a switch scores the town\'s own value. The holder adds the town\'s supply value to its side. The game still ends once every town is resolved. Kept for the simulator: on BGA the rule is game option 107, laid over whichever map the table plays, and it also turns final_settling off. Exploratory, not tuned.',
             'map' => 'grid12',
             'unit' => 'infantry',
             'hand_size' => 3,

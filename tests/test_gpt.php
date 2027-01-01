@@ -62,6 +62,8 @@ function test_gpt_weights_are_built_from_gpt_weights_json(): void
         'rebel' => GptWeights::REBEL, 'empire' => GptWeights::EMPIRE,
         'rebel_counterforce' => GptWeights::REBEL_COUNTERFORCE,
         'empire_counterforce' => GptWeights::EMPIRE_COUNTERFORCE,
+        'rebel_advanced' => GptWeights::REBEL_ADVANCED,
+        'empire_advanced' => GptWeights::EMPIRE_ADVANCED,
     ];
     foreach ($shipped as $side => $built) {
         $record = json_decode(
@@ -87,7 +89,8 @@ function test_gpt_weights_know_the_twelve_towns_map(): void
     $towns = array_keys($scenario->towns);
     sort($towns);
     foreach ([GptWeights::REBEL, GptWeights::EMPIRE,
-              GptWeights::REBEL_COUNTERFORCE, GptWeights::EMPIRE_COUNTERFORCE] as $weights) {
+              GptWeights::REBEL_COUNTERFORCE, GptWeights::EMPIRE_COUNTERFORCE,
+              GptWeights::REBEL_ADVANCED, GptWeights::EMPIRE_ADVANCED] as $weights) {
         $trained = $weights['vocab']['town_ids'];
         sort($trained);
         assertSame($towns, $trained);

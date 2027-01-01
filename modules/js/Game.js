@@ -2003,7 +2003,7 @@ class Resolve {
                 .replace('${holder}', holder)
                 .replace('${n}', String(this.bga.gameui.gamedatas.scenario.towns[this.target].supply))}
                     ${mine
-                ? _('Win and the attackers are removed, but you score nothing: it is already yours.')
+                ? _('Win and the attackers are removed, and you score their presence. There is nothing more for the location: it is already yours.')
                 : _('Win and it changes hands, and you score as usual.')}</div>
                 <div class="iaw-hint">${_('It happens at once, and cannot be taken back.')}</div>`;
         }
@@ -2049,7 +2049,7 @@ class Resolve {
  * BGA has installed the translator.
  */
 /** From `src/text/primer-counterforce.md`. Edit that file, not this one. */
-const primerCounterforce = () => _('<p><b>Locations can be taken back at this table.</b> A won ${town} location can be fought over again: move ${troop} troops or place ${agent} agents there and <b>resolve</b> it. Whoever holds it adds its supply number to their ${presence} presence. You score only when it changes hands; beating off an attack scores nothing.</p><p><b>What is still open at the end scores nobody.</b> The game ends as soon as every location has been resolved, or when the deck runs out.</p>');
+const primerCounterforce = () => _('<p><b>Locations can be taken back at this table.</b> A won ${town} location can be fought over again: move ${troop} troops or place ${agent} agents there and <b>resolve</b> it. Whoever holds it adds its supply number to their ${presence} presence. Every ${troop} troop or ${agent} agent destroyed scores its ${presence} presence, whether the attack wins or is beaten off.</p><p><b>What is still open at the end scores nobody.</b> The game ends as soon as every location has been resolved, or when the deck runs out.</p>');
 /** From `src/text/primer-empire-start.md`. Edit that file, not this one. */
 const primerEmpireStart = () => _('<p>You build ${troop} troops in ${city} cities. Drag them to move to other ${town} locations, but keep them supplied with networks of occupied ${town} locations. When you think you have more ${troop} troops than the rebels have ${agent} agents in a ${town} location, <b>resolve</b> it at the start of your turn — whoever has more will get points and occupy it.</p>');
 /** From `src/text/primer-empire.md`. Edit that file, not this one. */
@@ -2253,7 +2253,9 @@ class Help {
         // With location value (option 103) a walkover is worth something, so the
         // line about there being no prize only applies to capture-only scoring.
         const scored = this.withIcons(held
-            ? _('and beat off the attack. Nobody scores: the ${town} location did not change hands')
+            ? (result.points > 0
+                ? _('and beat off the attack, scoring ${points} ${presence} presence').replace('${points}', String(result.points))
+                : _('and beat off the attack, which was all decoys and scores nothing'))
             : result.locationPoints > 0
                 ? (result.points > 0
                     ? _('and scored ${points} ${presence} presence and ${value} for the ${town} location')

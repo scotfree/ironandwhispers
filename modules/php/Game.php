@@ -61,6 +61,8 @@ class Game extends \Bga\GameFramework\Table
     public const BOT_GPT = 5;
     /** MonoLoc for Counterforce (option 107): takes towns back, defends its own. */
     public const BOT_MONOFORCE = 6;
+    /** The Advanced GPT: Counterforce, locations scoring and the mixed deck (options 107, 103, 108). */
+    public const BOT_AGPT = 7;
 
     /**
      * Which Insurgency bot a solo game plays against.
@@ -84,6 +86,8 @@ class Game extends \Bga\GameFramework\Table
     public const REBEL_GPT = 3;
     /** Mist2 for Counterforce (option 107): attacks won towns, defends its own. */
     public const REBEL_MISTFORCE = 4;
+    /** The Advanced GPT, as BOT_AGPT. */
+    public const REBEL_AGPT = 5;
 
     /**
      * Whether winning a resolution also scores the town's value (issue #1).
@@ -597,7 +601,7 @@ class Game extends \Bga\GameFramework\Table
         $this->bga->notify->all(
             'townResolved',
             match (true) {
-                $held => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} holds it, and nobody scores'),
+                $held => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} holds it, for ${points}'),
                 $outcome['holder'] !== null && $outcome['locationPoints'] > 0 => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} takes it back for ${points}, and ${locationPoints} for the location'),
                 $outcome['holder'] !== null => clienttranslate('T${turn}: ${town_label} is fought over: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence}, defence +${defence} — ${player_name} takes it back for ${points}'),
                 $outcome['locationPoints'] > 0 => clienttranslate('T${turn}: ${town_label} resolves: Rebels ${cardPresence} presence against the Empire\'s ${troopPresence} — ${player_name} takes it for ${points}, and ${locationPoints} for the location'),
@@ -1171,7 +1175,8 @@ class Game extends \Bga\GameFramework\Table
             return match ($insurgencyBot) {
                 self::REBEL_HEURISTIC => Bots::insurgencyTurn($this->scenario(), $towns, $hand),
                 self::REBEL_MIST2 => Bots::mist2InsurgencyTurn($this->scenario(), $towns, $hand),
-                self::REBEL_GPT => Gpt::rebelTurn($this->scenario(), $towns, $hand),
+                self::REBEL_GPT, self::REBEL_AGPT => Gpt::rebelTurn(
+                    $this->scenario(), $towns, $hand, $insurgencyBot === self::REBEL_AGPT),
                 self::REBEL_MISTFORCE => Bots::mistForceInsurgencyTurn($this->scenario(), $towns, $hand, [
                     Rules::EMPIRE => $this->scoreForSide(Rules::EMPIRE),
                     Rules::INSURGENCY => $this->scoreForSide(Rules::INSURGENCY),
@@ -1185,8 +1190,8 @@ class Game extends \Bga\GameFramework\Table
             self::BOT_GLOB2 => Bots::glob2EmpireTurn($this->scenario(), $towns),
             self::BOT_MONOLITH => Bots::monolithEmpireTurn($this->scenario(), $towns),
             self::BOT_MONOLOC => Bots::monolocEmpireTurn($this->scenario(), $towns),
-            self::BOT_GPT => $this->scenario()->counterforce
-                ? Gpt::empireTurn($this->scenario(), $towns)
+            self::BOT_GPT, self::BOT_AGPT => $this->scenario()->counterforce
+                ? Gpt::empireTurn($this->scenario(), $towns, $empireBot === self::BOT_AGPT)
                 : Bots::gptEmpireTurn($this->scenario(), $towns),
             self::BOT_MONOFORCE => Bots::monoForceEmpireTurn($this->scenario(), $towns),
             default => Bots::globEmpireTurn($this->scenario(), $towns),
@@ -1206,19 +1211,15 @@ class Game extends \Bga\GameFramework\Table
      */
     private function botLabel(string $side, int $empireBot, int $insurgencyBot): array
     {
-        $counterforce = $this->scenario()->counterforce;
-        $weights = null;
         if ($side === Rules::INSURGENCY) {
             $name = match ($insurgencyBot) {
                 self::REBEL_HEURISTIC => 'heuristic',
                 self::REBEL_MIST2 => 'mist2',
                 self::REBEL_GPT => 'gpt',
+                self::REBEL_AGPT => 'agpt',
                 self::REBEL_MISTFORCE => 'mistforce',
                 default => 'mist',
             };
-            if ($name === 'gpt') {
-                $weights = $counterforce ? GptWeights::REBEL_COUNTERFORCE : GptWeights::REBEL;
-            }
         } else {
             $name = match ($empireBot) {
                 self::BOT_HEURISTIC => 'heuristic',
@@ -1226,13 +1227,13 @@ class Game extends \Bga\GameFramework\Table
                 self::BOT_MONOLITH => 'monolith',
                 self::BOT_MONOLOC => 'monoloc',
                 self::BOT_GPT => 'gpt',
+                self::BOT_AGPT => 'agpt',
                 self::BOT_MONOFORCE => 'monoforce',
                 default => 'glob',
             };
-            if ($name === 'gpt') {
-                $weights = $counterforce ? GptWeights::EMPIRE_COUNTERFORCE : GptWeights::EMPIRE;
-            }
         }
+        $weights = in_array($name, ['gpt', 'agpt'], true)
+            ? Gpt::weightsFor($side, $this->scenario()->counterforce, $name === 'agpt') : null;
         return [
             'name' => $name,
             'code' => BotCode::STAMP,
