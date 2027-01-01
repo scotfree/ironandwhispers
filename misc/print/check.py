@@ -1,12 +1,11 @@
 """Lay rendered print files over The Game Crafter's template, to check the cut.
 
 Run from the repo root, after build.py:
-    sim/.venv/bin/python misc/print/check.py PokerDeck card-influence0-x29 card-influence1-x36 card-back
-    sim/.venv/bin/python misc/print/check.py LargeStoutBox:top box-top
-    sim/.venv/bin/python misc/print/check.py LargeStoutBox:bottom box-bottom
-    sim/.venv/bin/python misc/print/check.py LargeQuadFoldBoard board
+    sim/.venv/bin/python misc/print/check.py MiniDeck card-influence0-x29 card-influence1-x36 card-back
     sim/.venv/bin/python misc/print/check.py QuarterBoard tile-05-front-everlan
-    sim/.venv/bin/python misc/print/check.py MiniDeck mini-influence0-x29 mini-back
+    sim/.venv/bin/python misc/print/check.py MediumStoutBox:top box-top
+    sim/.venv/bin/python misc/print/check.py MediumStoutBox:bottom box-bottom
+    sim/.venv/bin/python misc/print/check.py LargeBookletPage rules-p-01 rules-p-02
 
 Downloads the product's overlay (red bleed, cut line, blue safe zone, fold
 lines) into misc/print/out/templates/ on first use, composites it over each
@@ -26,7 +25,7 @@ SITE = 'https://www.thegamecrafter.com'
 
 
 def overlay(product):
-    """product is 'PokerDeck', or 'LargeStoutBox:top' for a multi-sided one."""
+    """product is 'MiniDeck', or 'MediumStoutBox:top' for a multi-sided one."""
     name, _, side = product.partition(':')
     file = name.lower() + (f'-{side}' if side else '') + '.png'
     path = TEMPLATES / file

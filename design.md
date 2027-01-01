@@ -469,8 +469,8 @@ of the license **[ask BGA]**.
   form of publication. The same license page names print-n-play alongside prototypes as games
   that stop at private alpha, so it is probably not enough. A **print-on-demand storefront**
   (The Game Crafter, MakePlayingCards and the like), where anyone can order a copy, fits the
-  wording far better — and it needs the same files a print-and-play would: the board, three
-  card images, tokens, `rules.html` printed. *Generated 2026-11-05*, redrawn as touching tiles
+  wording far better — and it needs the same files a print-and-play would: the map, the
+  card images, tokens, `rules.html` printed. *Generated 2026-11-05*, redone as loose tiles
   2027-01-01, for The Game Crafter by `misc/print/build.py`;
   not yet uploaded (issue #24). An older
   [forum thread](https://forum.boardgamearena.com/viewtopic.php?t=12409) says self-published

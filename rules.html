@@ -10,7 +10,7 @@
   the other half of the old ironandwhisper.md and holds the reasoning, the
   measurements and the rejected alternatives.
 
-  It is written for a physical game — a printed board, a deck you shuffle, tokens
+  It is written for a physical game — printed tiles, a deck you shuffle, tokens
   you move — and it is meant to be printed. There is a print stylesheet at the
   bottom of this <style> block; the board picture and every entry in the legend
   are kept off page boundaries.
@@ -539,6 +539,28 @@ figcaption b { color: var(--ink); }
     width: 120px;
     height: 64px;
 }
+
+/* A map as rows of tiles: the letter on each tile's corner, and its name. */
+.layout {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 68px));
+    margin: 14px 0;
+    break-inside: avoid;
+}
+
+.layout span {
+    box-sizing: border-box;
+    height: 46px;
+    padding: 3px 5px;
+    background: #f5f0e4;
+    border: 1px solid #b99f62;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.layout b { display: block; color: #8a7440; }
+.layout .is-city { background: #dacdd8; }
+.layout .gap { background: none; border: none; }
 
 /* ---- the rules ---------------------------------------------------------- */
 
@@ -1148,9 +1170,9 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
   <h3>What you need</h3>
 
   <ul>
-    <li>The <b>board</b>: twelve <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location tiles in a grid, three
-      across and four down. Tiles that share a side are connected. Two of the <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations — Everlan and Kirn — are <b><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;cities</b>, at opposite ends of
-      the middle column.</li>
+    <li>Twelve square <b><svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location tiles</b>, printed on both sides. One side makes the map called
+      <b>Twelve Towns</b>, the other <b>Two Valleys</b>. Each tile has a letter in its corner, for laying the map
+      out. Two <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations on each map are <b><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;cities</b>.</li>
     <li>A deck of <b>60 <i class="ic ic-agent"></i>&#8288;agent cards</b>: 36 worth <b>1 <i class="ic ic-presence"></i>&#8288;presence</b> and 24 worth
       <b>nothing</b>. The backs must be identical. The mixed deck variant needs nine more: five worth
       nothing, three worth 2 and one worth 3. Leave those out otherwise.</li>
@@ -1162,10 +1184,29 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
   <h3>Setting up</h3>
 
   <ol>
+    <li>Lay the tiles edge to edge, in rows, with the <b>Twelve Towns</b> side up. Tiles that share a side are
+      connected. The <svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;cities are shaded here.
+    <div class="layout" style="--cols:3">
+      <span><b>A</b>Ashford</span><span><b>B</b>Belmar</span><span><b>C</b>Coldwater</span>
+      <span><b>D</b>Draymoor</span><span class="is-city"><b>E</b>Everlan</span><span><b>F</b>Fenn</span>
+      <span><b>G</b>Gallow</span><span><b>H</b>Harrow</span><span><b>I</b>Ilmen</span>
+      <span><b>J</b>Joss</span><span class="is-city"><b>K</b>Kirn</span><span><b>L</b>Larrow</span>
+    </div></li>
     <li>Put <b>3 <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops in Everlan</b> and <b>1 in Belmar</b>. No <i class="ic ic-agent"></i>&#8288;agents are on the board.</li>
     <li>Shuffle the deck. The Insurgency draws a hand of <b>3</b>.</li>
     <li>The <b>Insurgency takes the first turn.</b> Players then alternate.</li>
   </ol>
+
+  <div class="keystone">
+    <p><b>Variant: Two Valleys.</b> Lay the tiles with their other side up, leaving the three gaps empty.
+      Ferrygate is the only way between the two valleys. The Empire starts with <b>3 <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops in
+      Dunmarrow</b> and <b>1 in Brindle</b>. Everything else is the same. This map is harder for the Empire.</p>
+    <div class="layout" style="--cols:5">
+      <span><b>A</b>Aldmere</span><span><b>B</b>Brindle</span><span class="gap"></span><span><b>G</b>Greyhallow</span><span><b>H</b>Hollin</span>
+      <span><b>C</b>Cresswold</span><span class="is-city"><b>D</b>Dunmarrow</span><span><b>F</b>Ferrygate</span><span class="is-city"><b>I</b>Ironwick</span><span><b>J</b>Jessel</span>
+      <span><b>E</b>Ebbing</span><span><b>L</b>Lowfold</span><span class="gap"></span><span class="gap"></span><span><b>K</b>Keldby</span>
+    </div>
+  </div>
 
   <div class="keystone">
     <p><b>Variant: the Rebels may hold cards.</b> Agree before the game whether to play it. The
@@ -1346,9 +1387,9 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
   <table>
     <caption>Current settings. These are tuning knobs and they move; the rules above do not.</caption>
     <tr><th>Thing</th><th>Value</th><th></th></tr>
-    <tr><td><svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Locations</td><td>12</td><td>Three across and four down; they connect where they share a side</td></tr>
-    <tr><td><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;Cities</td><td>2</td><td>Everlan and Kirn, one <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop per turn each</td></tr>
-    <tr><td>Empire start</td><td>3 + 1</td><td>Three <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops in Everlan, one in Belmar</td></tr>
+    <tr><td><svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Locations</td><td>12</td><td>They connect where their tiles share a side</td></tr>
+    <tr><td><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;Cities</td><td>2</td><td>On Twelve Towns, Everlan and Kirn. One <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop per turn each</td></tr>
+    <tr><td>Empire start</td><td>3 + 1</td><td>On Twelve Towns, three <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops in Everlan and one in Belmar</td></tr>
     <tr><td>Deck</td><td>60 <i class="ic ic-agent"></i>&#8288;agents</td><td>36 worth 1, 24 worth nothing. Never reshuffled</td></tr>
     <tr><td>Hand</td><td>3</td><td>Drawn and entirely placed every turn</td></tr>
     <tr><td>Game length</td><td>20 turns</td><td>Deck divided by hand size, exactly</td></tr>

@@ -187,20 +187,16 @@ for either yet. `tools/pdf-extract.swift` pulls text and page images from a PDF 
 since `pdftotext` and `pdftoppm` are not installed.
 
 **The physical game is generated for The Game Crafter** (2026-11-05, issue #24), by
-`misc/print/build.py` into the gitignored `misc/print/out/`: a poker deck, a **20 x 20" Large
-Quad-Fold** board, a Large Stout box, the rules as Letter pages, and the shop images. Each piece
-is HTML/SVG filled from `maps/`, `scenarios/` and `data/cards.json`, rendered at the template's
-exact pixel size by headless Chrome, so a parameter change reaches the print files on the next
-run. The rules are `rules.html` itself through its own print stylesheet, with only the paper
-size overridden. **The 18" quad-fold was tried and dropped**: two poker-card piles per location
-leave 0.48" for a name. The board folds on both centre lines; the horizontal fold falls between
-rows two and three, the vertical one in the gap between the middle column's two card spaces.
-**Brought up to date with the grid maps 2027-01-01**: until then it still drew spaced boxes joined by
-roads. The board is now touching tiles, the card back is the Rebels' logo, and the deck is 69 cards, enough
-to build the standard deck or the mixed one. **`tiles` is an alternative to the board, not yet chosen**: twelve
-loose 5" tiles (`QuarterBoard`), Twelve Towns on the front and Two Valleys on the back, each with its grid
-letter, and the agents as a 1.75 x 2.5" `MiniDeck`, because two poker cards side by side are exactly 5" wide.
-The box and the manual still describe the folding board and one map. The script also runs on Linux now.
+`misc/print/build.py` into the gitignored `misc/print/out/`. **It is loose tiles, not a folding board**
+(the user's choice, 2027-01-01): twelve 5" `QuarterBoard` tiles, Twelve Towns on the front and Two Valleys
+on the back, each with its grid letter; a `MiniDeck` of 69 agents, enough for the standard deck or the mixed
+one, backed with the Rebels' logo; a `MediumStoutBox`; the rules as a 5 x 8" stapled `LargeBooklet`; and the
+shop images. The cards are small because two poker cards side by side are exactly as wide as a 5" tile. Each
+piece is HTML/SVG filled from `maps/`, `scenarios/` and `data/`, rendered at the template's exact pixel
+size by headless Chrome, so a parameter change reaches the print files on the next run. The booklet is
+`rules.html` itself through its own print stylesheet, with the paper, type size and wide layouts overridden.
+The 20" folding board for poker cards that came first is in git before this. Troop tokens, markers and a
+score track are not generated: they are stock parts to add in the shop. The script runs on Mac or Linux.
 `misc/print/check.py` lays a file over The Game Crafter's template. Nothing has been uploaded.
 The manual is written to work on paper as well as on screen: no "click this" and spelled-out
 addresses.
