@@ -4,8 +4,8 @@ The full illustrated manual is at [https://scotfree.github.io/ironandwhispers/ru
 
 == The idea ==
 
-* The board is twelve '''locations''' joined by roads. Two of them, Everlan and Kirn, are '''cities''', which can build troops.
-* The Empire's '''troops''' are worth 1 presence each, move one road a turn, and must be fed with supply.
+* The board is twelve '''locations''' on square tiles; two are connected when their tiles share a side. Two of them, Everlan and Kirn, are '''cities''', which can build troops.
+* The Empire's '''troops''' are worth 1 presence each, move one location a turn, and must be fed with supply.
 * The Rebels' '''agents''' are cards worth 1 or 0 presence. A 0 is a decoy. The Rebels see their own cards; the Empire sees only how many are in a pile until it turns them over.
 * When a location '''resolves''', the side with more presence takes it and the loser's commitment is removed. The Empire wins ties.
 * '''You score what your opponent loses''': the Empire scores the real agents it captures, the Rebels score the troops they destroy, in battle or by starvation.
@@ -30,7 +30,7 @@ The full illustrated manual is at [https://scotfree.github.io/ironandwhispers/ru
 
 # '''Resolve''' (optional): one location where you have at least one troop.
 # '''Build''': up to one troop in each city you hold.
-# '''March''': any troops may move one road. A garrison that just won its location may march straight out.
+# '''March''': any troops may move to a touching location. A garrison that just won its location may march straight out.
 # '''Look''': every troop that did not move turns one agent in its location face up.
 # '''Starve''': see ''Supply'' below.
 

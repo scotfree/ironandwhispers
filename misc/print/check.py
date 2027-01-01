@@ -1,10 +1,12 @@
 """Lay rendered print files over The Game Crafter's template, to check the cut.
 
 Run from the repo root, after build.py:
-    sim/.venv/bin/python misc/print/check.py PokerDeck card-influence0-x24 card-influence1-x36 card-back
+    sim/.venv/bin/python misc/print/check.py PokerDeck card-influence0-x29 card-influence1-x36 card-back
     sim/.venv/bin/python misc/print/check.py LargeStoutBox:top box-top
     sim/.venv/bin/python misc/print/check.py LargeStoutBox:bottom box-bottom
     sim/.venv/bin/python misc/print/check.py LargeQuadFoldBoard board
+    sim/.venv/bin/python misc/print/check.py QuarterBoard tile-05-front-everlan
+    sim/.venv/bin/python misc/print/check.py MiniDeck mini-influence0-x29 mini-back
 
 Downloads the product's overlay (red bleed, cut line, blue safe zone, fold
 lines) into misc/print/out/templates/ on first use, composites it over each

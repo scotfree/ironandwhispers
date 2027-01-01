@@ -195,6 +195,12 @@ run. The rules are `rules.html` itself through its own print stylesheet, with on
 size overridden. **The 18" quad-fold was tried and dropped**: two poker-card piles per location
 leave 0.48" for a name. The board folds on both centre lines; the horizontal fold falls between
 rows two and three, the vertical one in the gap between the middle column's two card spaces.
+**Brought up to date with the grid maps 2027-01-01**: until then it still drew spaced boxes joined by
+roads. The board is now touching tiles, the card back is the Rebels' logo, and the deck is 69 cards, enough
+to build the standard deck or the mixed one. **`tiles` is an alternative to the board, not yet chosen**: twelve
+loose 5" tiles (`QuarterBoard`), Twelve Towns on the front and Two Valleys on the back, each with its grid
+letter, and the agents as a 1.75 x 2.5" `MiniDeck`, because two poker cards side by side are exactly 5" wide.
+The box and the manual still describe the folding board and one map. The script also runs on Linux now.
 `misc/print/check.py` lays a file over The Game Crafter's template. Nothing has been uploaded.
 The manual is written to work on paper as well as on screen: no "click this" and spelled-out
 addresses.
@@ -538,8 +544,7 @@ Done:
   card, and to the right of "Rebels" in titles (`sideMark.ts`), where "Empire" gets the pawn, white on
   its own purple band. It is a CSS background and is not recoloured. A stack drops the logo while cards
   are being staged onto it: with a garrison there too, the tile has no room for both. The letter-sized
-  agent icon in prose keeps its stripes, since the logo is unreadable at 10px, and the printed card
-  back in `misc/print/build.py` is still the moire rings.
+  agent icon in prose keeps its stripes, since the logo is unreadable at 10px.
 - **`rules.html` is the player's manual** (2026-09-20, issue #6), published at
   https://scotfree.github.io/ironandwhispers/rules.html by GitHub Pages from `main`'s root
   (2026-10-22) — every push to `main` updates it. `misc/gamehelp.wiki` is the condensed

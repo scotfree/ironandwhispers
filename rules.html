@@ -186,25 +186,37 @@ figure {
 
 .board {
     position: relative;
-    width: 440px;
-    height: 590px;
+    width: 388px;
+    height: 508px;
     background: var(--board);
     border: 1px solid #c9c9cc;
     border-radius: 6px;
 }
 
-.roads { position: absolute; inset: 0; }
-
-.roads line {
-    stroke: #b4b4b8;
-    stroke-width: 5;
-    stroke-linecap: round;
+/* A location tile. Two that share a side are connected; nothing else is. */
+.tile {
+    position: absolute;
+    box-sizing: border-box;
+    width: 120px;
+    height: 120px;
+    padding: 1px 4px;
+    background: #f5f0e4;
+    border: 1px solid #d8c48f;
+    font: bold 10px/1.2 Georgia, serif;
 }
 
-.roads line.supplied {
+.tile.fed { background: #dacdd8; }
+.tile s { color: #8a8279; }
+
+.network {
+    position: absolute;
+    inset: 0;
+    fill: none;
     stroke: var(--empire);
-    stroke-width: 8;
+    stroke-width: 4;
 }
+
+.network .short { stroke: #b3261e; }
 
 /* A town: a fixed box with a silhouette behind whatever it holds. */
 .town {
@@ -523,12 +535,10 @@ figcaption b { color: var(--ink); }
 .piecetext p { margin: 0 0 14px; }
 .piecetext p:last-child { margin-bottom: 0; }
 
-.roadart {
+.tileart {
     width: 120px;
-    height: 40px;
+    height: 64px;
 }
-
-.roadart line { stroke-linecap: round; }
 
 /* ---- the rules ---------------------------------------------------------- */
 
@@ -631,6 +641,7 @@ footer a { color: #6a6258; }
        legend entry, a side's turn, or the picture across two sheets. */
     h2, h3 { break-after: avoid; page-break-after: avoid; }
     figure, .piece, .side, .keystone, table { break-inside: avoid; page-break-inside: avoid; }
+    #board { break-before: page; page-break-before: always; }
     #pieces { break-before: page; page-break-before: always; }
     #rules { break-before: page; page-break-before: always; }
 
@@ -708,7 +719,7 @@ footer a { color: #6a6258; }
   <h1>Iron and Whispers</h1>
   <p class="subtitle">A game of occupation and sedition, for two players</p>
   <p class="printnote">A deck of Rebel <i class="ic ic-agent"></i>&#8288;Agent cards and a fistful of Imperial <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troop
-    tokens struggle for control over road-connected <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Locations. </p>
+    tokens struggle for control over a map of <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Locations.</p>
 </header>
 
 <section id="idea">
@@ -767,30 +778,26 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
     <div class="boardwrap">
       <div class="board">
 
-        <svg class="roads" width="440" height="590" aria-hidden="true">
-          <!-- across the rows -->
-          <line class="supplied" x1="70" y1="70" x2="220" y2="70"/>
-          <line x1="220" y1="70" x2="370" y2="70"/>
-          <line x1="70" y1="220" x2="220" y2="220"/>
-          <line x1="220" y1="220" x2="370" y2="220"/>
-          <line x1="70" y1="370" x2="220" y2="370"/>
-          <line x1="220" y1="370" x2="370" y2="370"/>
-          <line x1="70" y1="520" x2="220" y2="520"/>
-          <line x1="220" y1="520" x2="370" y2="520"/>
-          <!-- down the columns -->
-          <line x1="70" y1="70" x2="70" y2="220"/>
-          <line x1="70" y1="220" x2="70" y2="370"/>
-          <line x1="70" y1="370" x2="70" y2="520"/>
-          <line class="supplied" x1="220" y1="70" x2="220" y2="220"/>
-          <line class="supplied" x1="220" y1="220" x2="220" y2="370"/>
-          <line x1="220" y1="370" x2="220" y2="520"/>
-          <line x1="370" y1="70" x2="370" y2="220"/>
-          <line x1="370" y1="220" x2="370" y2="370"/>
-          <line x1="370" y1="370" x2="370" y2="520"/>
+        <!-- the tiles, and a line round each of the Empire's two networks -->
+        <div class="tile fed" style="left:14px;top:14px">2</div>
+        <div class="tile fed" style="left:134px;top:14px">2</div>
+        <div class="tile" style="left:254px;top:14px"><s>0</s></div>
+        <div class="tile" style="left:14px;top:134px">2</div>
+        <div class="tile fed" style="left:134px;top:134px">2</div>
+        <div class="tile" style="left:254px;top:134px">2</div>
+        <div class="tile" style="left:14px;top:254px">2</div>
+        <div class="tile fed" style="left:134px;top:254px">2</div>
+        <div class="tile" style="left:254px;top:254px">2</div>
+        <div class="tile" style="left:14px;top:374px">2</div>
+        <div class="tile" style="left:134px;top:374px">2</div>
+        <div class="tile fed" style="left:254px;top:374px">2</div>
+        <svg class="network" width="388" height="508" aria-hidden="true">
+          <polygon points="14,14 254,14 254,374 134,374 134,134 14,134"/>
+          <polygon class="short" points="254,374 374,374 374,494 254,494"/>
         </svg>
 
         <!-- Ashford: resolved, the Empire won it, and its garrison stayed. -->
-        <div class="town empire-held" style="left:70px;top:70px">
+        <div class="town empire-held" style="left:74px;top:66px">
           <a class="sym framelink" href="#empire-held" title="A town the Empire has won"><svg class="frame" aria-label="A town the Empire has won"><use href="#art-town"/></svg></a>
           <div class="name">Ashford</div>
           <div class="body">
@@ -803,7 +810,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Belmar: two troops, in supply. -->
-        <div class="town" style="left:220px;top:70px">
+        <div class="town" style="left:194px;top:66px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Belmar</div>
           <div class="body">
@@ -816,7 +823,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Coldwater: resolved, the rebels won it, their agents left face up. -->
-        <div class="town rebels-held" style="left:370px;top:70px">
+        <div class="town rebels-held" style="left:314px;top:66px">
           <a class="sym framelink" href="#rebels-held" title="A town the rebels have taken"><svg class="frame" aria-label="A town the rebels have taken"><use href="#art-town"/></svg></a>
           <div class="name">Coldwater</div>
           <div class="body">
@@ -828,7 +835,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Draymoor: two agents face down, nobody standing there. -->
-        <div class="town" style="left:70px;top:220px">
+        <div class="town" style="left:74px;top:186px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Draymoor</div>
           <div class="body">
@@ -840,7 +847,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Everlan: a city, and the Empire's main garrison. -->
-        <div class="town" style="left:220px;top:220px">
+        <div class="town" style="left:194px;top:186px">
           <a class="sym framelink" href="#city" title="A city"><svg class="frame" aria-label="A city"><use href="#art-city"/></svg></a>
           <div class="name"><a class="sym" href="#city" title="A city"><span class="hammer">&#128296;</span></a>Everlan</div>
           <div class="body">
@@ -853,7 +860,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Fenn: a deep pile and no garrison at all. -->
-        <div class="town" style="left:370px;top:220px">
+        <div class="town" style="left:314px;top:186px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Fenn</div>
           <div class="body">
@@ -865,14 +872,14 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Gallow: empty ground. -->
-        <div class="town" style="left:70px;top:370px">
+        <div class="town" style="left:74px;top:306px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Gallow</div>
           <div class="body"><div class="rebelside"></div><div class="empireside"></div></div>
         </div>
 
         <!-- Harrow: the contest. Two troops against three face-down agents. -->
-        <div class="town" style="left:220px;top:370px">
+        <div class="town" style="left:194px;top:306px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Harrow</div>
           <div class="body">
@@ -887,7 +894,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Ilmen: two agents already turned over, one still hidden. -->
-        <div class="town" style="left:370px;top:370px">
+        <div class="town" style="left:314px;top:306px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Ilmen</div>
           <div class="body">
@@ -900,21 +907,21 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </div>
 
         <!-- Joss: empty ground. -->
-        <div class="town" style="left:70px;top:520px">
+        <div class="town" style="left:74px;top:426px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Joss</div>
           <div class="body"><div class="rebelside"></div><div class="empireside"></div></div>
         </div>
 
         <!-- Kirn: the second city, which nobody has taken. -->
-        <div class="town" style="left:220px;top:520px">
+        <div class="town" style="left:194px;top:426px">
           <a class="sym framelink" href="#city" title="A city"><svg class="frame" aria-label="A city"><use href="#art-city"/></svg></a>
           <div class="name"><a class="sym" href="#city" title="A city"><span class="hammer">&#128296;</span></a>Kirn</div>
           <div class="body"><div class="rebelside"></div><div class="empireside"></div></div>
         </div>
 
         <!-- Larrow: three troops cut off from the army, and starving for it. -->
-        <div class="town" style="left:370px;top:520px">
+        <div class="town" style="left:314px;top:426px">
           <a class="sym framelink" href="#town" title="A town"><svg class="frame" aria-label="A town"><use href="#art-town"/></svg></a>
           <div class="name">Larrow</div>
           <div class="body">
@@ -936,8 +943,8 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
     <p class="inpicture">In the picture:
       <a href="#town">a location</a> &middot;
       <a href="#city">a city</a> &middot;
-      <a href="#road">a road</a> &middot;
-      <a href="#supply-line">a supply line</a> &middot;
+      <a href="#touching">touching locations</a> &middot;
+      <a href="#supply-line">a supply network</a> &middot;
       <a href="#troops">troops</a> &middot;
       <a href="#presence">presence</a> &middot;
       <a href="#face-down">face-down agents</a> &middot;
@@ -969,7 +976,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
         </UL> Any of those may be empty.
     Every <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;town feeds <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops by contributing <b>2
         supply</b> — see
-        <a href="#supply-line">supply lines</a>.</p>
+        <a href="#supply-line">supply networks</a>.</p>
     </div>
   </div>
 
@@ -986,29 +993,31 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
     </div>
   </div>
 
-  <div class="piece" id="road">
+  <div class="piece" id="touching">
     <div class="pieceart">
-      <svg class="roadart" viewBox="0 0 120 40" aria-hidden="true">
-        <line x1="8" y1="20" x2="112" y2="20" stroke="#b4b4b8" stroke-width="5"/>
+      <svg class="tileart" viewBox="0 0 120 64" aria-hidden="true">
+        <g fill="#f5f0e4" stroke="#d8c48f"><rect x="2" y="3" width="58" height="58"/><rect x="60" y="3" width="58" height="58"/></g>
       </svg>
     </div>
     <div class="piecetext">
-      <h4>A road</h4>
-      <p>The grey lines between <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations. <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troops and Supply move along roads.
-      The Rebels ignore roads completely.</p>
+      <h4>Touching locations</h4>
+      <p>Two <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations are connected when their tiles share a side. Corners do not count.
+        <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troops march, and supply flows, only between <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations that touch. The Rebels ignore this completely.</p>
     </div>
   </div>
 
   <div class="piece" id="supply-line">
     <div class="pieceart">
-      <svg class="roadart" viewBox="0 0 120 40" aria-hidden="true">
-        <line x1="8" y1="20" x2="112" y2="20" stroke="#6b3fa0" stroke-width="8"/>
+      <svg class="tileart" viewBox="0 0 120 64" aria-hidden="true">
+        <g fill="#dacdd8" stroke="#d8c48f"><rect x="2" y="3" width="58" height="58"/><rect x="60" y="3" width="58" height="58"/></g>
+        <rect x="2" y="3" width="116" height="58" fill="none" stroke="#6b3fa0" stroke-width="4"/>
       </svg>
     </div>
     <div class="piecetext">
-      <h4>A supply line</h4>
-      <p>A network of occupied <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations that connect. Connecting roads are drawn thick and purple.
-        <b>Supply</b> is pooled across all <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troops in a Supply Network</p>
+      <h4>A supply network</h4>
+      <p>A group of occupied <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations that touch, tinted purple with one line round all of them.
+        The line turns red when the group cannot feed its <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops. <b>Supply</b> is pooled across the whole network.
+        The small number in a tile's corner is what that <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location supplies.</p>
     </div>
   </div>
 
@@ -1022,7 +1031,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
     <div class="piecetext">
       <h4>Troops</h4>
       <p>The Empire's pieces. Each <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop is <b>worth 1 <i class="ic ic-presence"></i>&#8288;presence</b>, <b>moves
-        one road per turn</b>, and <b>costs 1 supply</b> to keep standing.</p>
+        one location per turn</b>, and <b>costs 1 supply</b> to keep standing.</p>
     </div>
   </div>
 
@@ -1139,11 +1148,12 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
   <h3>What you need</h3>
 
   <ul>
-    <li>The <b>board</b>: twelve <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations joined by seventeen roads, in a three-by-four
-      lattice. Two of the <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations — Everlan and Kirn — are <b><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;cities</b>, at opposite ends of
+    <li>The <b>board</b>: twelve <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location tiles in a grid, three
+      across and four down. Tiles that share a side are connected. Two of the <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;locations — Everlan and Kirn — are <b><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;cities</b>, at opposite ends of
       the middle column.</li>
     <li>A deck of <b>60 <i class="ic ic-agent"></i>&#8288;agent cards</b>: 36 worth <b>1 <i class="ic ic-presence"></i>&#8288;presence</b> and 24 worth
-      <b>nothing</b>. The backs must be identical.</li>
+      <b>nothing</b>. The backs must be identical. The mixed deck variant needs nine more: five worth
+      nothing, three worth 2 and one worth 3. Leave those out otherwise.</li>
     <li>Around a dozen <b><svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop tokens</b> in one colour.</li>
     <li>Markers for a <b>resolved <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location</b> in each side's colour, and something to keep
       <b>score</b> with.</li>
@@ -1202,7 +1212,7 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
           <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop, against the <i class="ic ic-agent"></i>&#8288;agents already standing there.</li>
         <li><b>Build</b>: raise up to one <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop in each <svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;city you hold. You may build past
           your supply ceiling.</li>
-        <li><b>March</b>: any or all <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops may move one road. Nobody has to move. A
+        <li><b>March</b>: any or all <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops may move to a touching <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location. Nobody has to move. A
           <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;garrison that just won its <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location in step 1 may march straight out of it.</li>
         <li><b>Look</b>: every <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop that did not move turns one <i class="ic ic-agent"></i>&#8288;agent in its <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location face up.</li>
         <li><b>Starve</b>: see below. This is the only step you do not choose.</li>
@@ -1336,14 +1346,14 @@ and leave it in a separate face-up deck in the same <svg class="ic ic-town"><use
   <table>
     <caption>Current settings. These are tuning knobs and they move; the rules above do not.</caption>
     <tr><th>Thing</th><th>Value</th><th></th></tr>
-    <tr><td><svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Locations</td><td>12</td><td>Seventeen roads, three-by-four lattice</td></tr>
+    <tr><td><svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Locations</td><td>12</td><td>Three across and four down; they connect where they share a side</td></tr>
     <tr><td><svg class="ic ic-city"><use href="#art-city"/></svg>&#8288;Cities</td><td>2</td><td>Everlan and Kirn, one <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop per turn each</td></tr>
     <tr><td>Empire start</td><td>3 + 1</td><td>Three <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops in Everlan, one in Belmar</td></tr>
     <tr><td>Deck</td><td>60 <i class="ic ic-agent"></i>&#8288;agents</td><td>36 worth 1, 24 worth nothing. Never reshuffled</td></tr>
     <tr><td>Hand</td><td>3</td><td>Drawn and entirely placed every turn</td></tr>
     <tr><td>Game length</td><td>20 turns</td><td>Deck divided by hand size, exactly</td></tr>
     <tr><td><svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troop <i class="ic ic-presence"></i>&#8288;presence</td><td>1</td><td>What one <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop is worth at a resolution</td></tr>
-    <tr><td><svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troop movement</td><td>1 road</td><td>Per turn, and moving is optional</td></tr>
+    <tr><td><svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troop movement</td><td>1 location</td><td>Per turn, and moving is optional</td></tr>
     <tr><td><svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;Troop look</td><td>1 <i class="ic ic-agent"></i>&#8288;card</td><td>Only if it did not move</td></tr>
     <tr><td><svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;Location supply</td><td>2</td><td>Every <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location, while the Empire occupies it</td></tr>
     <tr><td>Supply per <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troop</td><td>1</td><td>So a <svg class="ic ic-town"><use href="#art-town"/></svg>&#8288;location pays for two <svg class="ic ic-troop"><use href="#art-pawn"/></svg>&#8288;troops</td></tr>

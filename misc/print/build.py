@@ -4,21 +4,27 @@ Run from the repo root:
     sim/.venv/bin/python misc/print/build.py            # everything
     sim/.venv/bin/python misc/print/build.py cards board
 
+The map comes two ways, and a printed game uses one of them: `board` is the
+folding board, for the poker `cards`; `tiles` is twelve loose tiles and a deck
+of small cards to go with them.
+
 Writes PNGs to misc/print/out/ (gitignored). Each piece is laid out as an HTML
 page and rendered with headless Chrome at exactly the pixel size The Game
 Crafter's template has, so the blackletter, the silhouettes in img/ and the
 colours are the same ones the client and rules.html use. The rules are
-rules.html itself, printed to Letter by Chrome and rasterised by PDFKit.
+rules.html itself, printed to Letter by Chrome and rasterised by PDFKit on a
+Mac or pdftoppm elsewhere. Set CHROME to use a particular browser.
 
 Every number on the board comes from maps/ and scenarios/; the deck from
-data/cards.json and scenarios/baseline.json.
+data/cards.json, scenarios/baseline.json and data/decks.json.
 
 Sizes come from https://www.thegamecrafter.com/api/tgc/products. All of them
 are 300 dpi with an eighth of an inch of bleed on each side, and a safe zone
 an eighth inside the cut.
 """
 import json
-import re
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,7 +35,13 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OUT = HERE / 'out'
-CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+CHROME = next((c for c in (os.environ.get('CHROME'),
+                           '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+                           shutil.which('google-chrome'), shutil.which('chromium'),
+                           '/opt/pw-browsers/chromium') if c and Path(c).exists()), None)
+# Chrome refuses to start sandboxed as root, which is how a container runs it.
+CHROME_FLAGS = ['--headless=new', '--disable-gpu', '--virtual-time-budget=3000',
+                *(['--no-sandbox'] if os.geteuid() == 0 else [])]
 
 DPI = 300
 BLEED = 38          # 1/8" — the cut line on every template
@@ -49,22 +61,25 @@ def load(path):
 
 
 def load_map(map_id):
-    """The map in the shape this script was written against — a list of towns
-    with x and y, and an edge list — derived from the grid by the simulator's
-    own loader, so there is one implementation of adjacency. The board here is
-    still the quad-fold with roads; square location cards are later work."""
+    """The map as a list of towns with their grid cell as x and y, read through
+    the simulator's own loader, so there is one implementation of the grid."""
     sys.path.insert(0, str(ROOT))
     from sim.config import load_map as sim_load_map
     raw = load(f"maps/{map_id}.json")
     game_map = sim_load_map(map_id)
-    by_id = {d['id']: d for d in raw['towns'].values()}
+    by_id = {d['id']: dict(d, key=key) for key, d in raw['towns'].items()}
     towns = [dict(by_id[t.id], x=t.x, y=t.y) for t in game_map.towns]
-    return dict(raw, towns=towns, edges=[list(e) for e in game_map.edges])
+    return dict(raw, towns=towns)
 
 
 SCENARIO = load('scenarios/baseline.json')
 MAP = load_map(SCENARIO['map'])
 CARDS = load('data/cards.json')
+DECK = SCENARIO['deck']
+MIXED = load('data/decks.json')['mixed']
+# Enough of each card to build either deck: the standard one, and the mixed
+# deck the manual offers as a variant.
+PRINTED = {t: max(DECK.get(t, 0), MIXED.get(t, 0)) for t in CARDS if t in DECK or t in MIXED}
 
 FONT_CSS = f"""
 @font-face {{
@@ -112,8 +127,8 @@ def render(name, width, height, html, transparent=False):
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / 'page.html'
         src.write_text(html)
-        subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars',
-                        '--force-device-scale-factor=1', '--virtual-time-budget=3000',
+        subprocess.run([CHROME, *CHROME_FLAGS, '--hide-scrollbars',
+                        '--force-device-scale-factor=1',
                         *extra, f'--window-size={width},{height}', f'--screenshot={target}',
                         src.as_uri()], check=True, capture_output=True)
     size = Image.open(target).size
@@ -160,87 +175,58 @@ def card_face(card_type):
 
 
 def card_back():
-    """Purple and green rings a little apart: the moire is the interference.
-
-    The centre is the face-down agent's mark from the client: a gold disc with
-    a question in it, presence not yet known.
-    """
-    cx, cy, gap = CARD_W / 2, CARD_H / 2, 34
-    rings = lambda x, colour: ''.join(
-        f'<circle cx="{x}" cy="{cy}" r="{r}" fill="none" stroke="{colour}" stroke-width="7"/>'
-        for r in range(8, 900, 18))
-    body = f"""<svg width="{CARD_W}" height="{CARD_H}" viewBox="0 0 {CARD_W} {CARD_H}">
-  <rect width="100%" height="100%" fill="{PAPER}"/>
-  <g opacity="0.9">{rings(cx - gap, EMPIRE)}</g>
-  <g opacity="0.75">{rings(cx + gap, REBELS)}</g>
-  <circle cx="{cx}" cy="{cy}" r="150" fill="{PRESENCE}" stroke="#ae8c17" stroke-width="10"/>
-  <text x="{cx}" y="{cy + 72}" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="210" fill="#000">?</text>
-</svg>"""
+    """The Rebels' logo on their green, as on the face-down cards in the client."""
+    size = 660
+    body = f"""<div style="width:{CARD_W}px;height:{CARD_H}px;background:{REBELS};display:flex;
+     align-items:center;justify-content:center">
+  <svg width="{size}" height="{size}"><use href="#art-rebels"/></svg></div>"""
     return page(CARD_W, CARD_H, body)
 
 
 def build_cards():
     print('cards (PokerDeck, 825x1125)')
-    for card_type, count in SCENARIO['deck'].items():
+    for old in OUT.glob('card-*.png'):      # the counts are in the names
+        old.unlink()
+    for card_type, count in PRINTED.items():
         render(f'card-{card_type}-x{count}', CARD_W, CARD_H, card_face(card_type))
     render('card-back', CARD_W, CARD_H, card_back())
+    extra = sum(PRINTED.values()) - sum(DECK.values())
+    print(f'  {sum(PRINTED.values())} cards: the {sum(DECK.values())} of the standard deck, {extra} more for the mixed one')
 
 
 # ---- board ---------------------------------------------------------------
 
 SLOT_W, SLOT_H = 780, 1080      # a poker card, 2.6 x 3.6", with room to spare
+PAD, SLOT_GAP = 24, 40
+STROKE = 6                      # the silhouette's outline, in pixels at print size
+TILE, SEAM = '#f1e9d6', '#b99f62'
 
 
-def board_html(size):
-    """Twelve locations on a 3 x 4 lattice, each with room for both piles.
+def location(t, left, top, box_w, band, roof, slot_w, slot_h, foot=0):
+    """One location: silhouette, name, facts, two card spaces and the troops.
 
-    The folds cross at the centre. The horizontal one falls between rows two
-    and three; the vertical one runs down the middle column, so each location
-    is laid out with the gap between its two card spaces on the centre line.
+    The troops stand beside the name, or under the cards when `foot` gives
+    them a height there.
+
+    The silhouettes put their walls at x = 3 and 117 of 120 and the shoulder,
+    where roof meets wall, at y = 26 of 104; the highest point is near y = 6.
+    Map the walls onto the box's sides and the roof into `roof` pixels above
+    it, and clip off everything below the shoulder: the walls are the box.
     """
-    towns = MAP['towns']
-    cols = max(t['x'] for t in towns) + 1
-    rows = max(t['y'] for t in towns) + 1
-    inner = size - 2 * SAFE
-    cell_w, cell_h = inner / cols, inner / rows
-    pad, slot_gap = 24, 40
-    box_w = 2 * SLOT_W + slot_gap + 2 * pad
-    gap_v = 60                                   # the least room left for a road between rows
-    room = cell_h - gap_v - SLOT_H - 2 * pad     # what is left for the name and the roofline
-    band = min(190, room)                        # the name, inside the walls
-    roof = max(0, min(140, room - band))         # the silhouette's roofline, above them
-    box_h = band + SLOT_H + 2 * pad
-    assert band >= 100, f'{size}px board leaves a {band}px name band'
-
-    def centre(t):
-        return SAFE + (t['x'] + 0.5) * cell_w, SAFE + (t['y'] + 0.5) * cell_h
-
-    by_id = {t['id']: t for t in towns}
-    roads = []
-    for a, b in MAP['edges']:
-        (x1, y1), (x2, y2) = centre(by_id[a]), centre(by_id[b])
-        roads.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>')
-
-    # The silhouettes put their walls at x = 3 and 117 of 120 and the shoulder,
-    # where roof meets wall, at y = 26 of 104; the highest point is near y = 6.
-    # Map the walls onto the box's sides and the roof into `roof` pixels above
-    # it, and clip off everything below the shoulder: the walls are the box.
-    sw = 6                                       # stroke width in pixels at print size
+    sw, pad = STROKE, PAD
+    box_h = band + slot_h + 2 * pad + foot
     sx, sy = box_w / 114, roof / 20
-    locations = []
-    for t in towns:
-        cx, cy = centre(t)
-        left, top = cx - box_w / 2, cy - (box_h - roof) / 2
-        art = 'art-city' if t['production'] > 0 else 'art-town'
-        builds = (f'<span class="builds">builds {t["production"]}'
-                  f' <svg class="pawn" viewBox="0 0 24 32"><use href="#art-pawn"/></svg></span>'
-                  if t['production'] > 0 else '')
-        roofline = '' if roof == 0 else f"""
+    art = 'art-city' if t['production'] > 0 else 'art-town'
+    builds = (f'<span class="builds">builds {t["production"]}'
+              f' <svg class="pawn" viewBox="0 0 24 32"><use href="#art-pawn"/></svg></span>'
+              if t['production'] > 0 else '')
+    troops = '<span class="troops"><svg class="pawn" viewBox="0 0 24 32"><use href="#art-pawn"/></svg>troops</span>'
+    roofline = '' if roof == 0 else f"""
     <clipPath id="roof-{t['id']}"><rect x="{-sw}" y="{-roof - sw}" width="{box_w + 2 * sw}" height="{roof + 2 * sw}"/></clipPath>
     <g clip-path="url(#roof-{t['id']})">
       <use href="#{art}" x="{-3 * sx}" y="{-26 * sy}" width="{120 * sx}" height="{104 * sy}"/>
     </g>"""
-        locations.append(f"""
+    return f"""
 <div class="loc" style="left:{left}px;top:{top}px;width:{box_w}px;height:{box_h}px">
   <svg class="frame" width="{box_w}" height="{box_h}">
     <rect x="0" y="0" width="{box_w}" height="{box_h}"
@@ -249,38 +235,84 @@ def board_html(size):
   <div class="band" style="height:{band + pad}px">
     <span class="name bl">{t['label']}</span>
     <span class="facts">supply {t['supply']}{builds}</span>
-    <span class="troops"><svg class="pawn" viewBox="0 0 24 32"><use href="#art-pawn"/></svg>troops</span>
+    {'' if foot else troops}
   </div>
   <div class="slot down" style="left:{pad}px;top:{band + pad}px">face down</div>
-  <div class="slot up" style="left:{pad + SLOT_W + slot_gap}px;top:{band + pad}px">face up</div>
-</div>""")
+  <div class="slot up" style="left:{pad + slot_w + SLOT_GAP}px;top:{band + pad}px">face up</div>
+  {f'<div class="foot" style="left:{pad}px;right:{pad}px;bottom:{pad}px;height:{foot - pad}px">{troops}</div>' if foot else ''}
+</div>"""
 
+
+def location_css(band, slot_w, slot_h):
     name_px = round(min(band * 0.72, 150))
-    css = f"""
-body {{ position: relative; background: #e6e4dc; --art-sw: {sw}px; }}
-.roads {{ position: absolute; left: 0; top: 0; }}
-.roads line {{ stroke: #8f877b; stroke-width: 34; stroke-linecap: round; }}
+    return f"""
+body {{ --art-sw: {STROKE}px; }}
 .loc {{ position: absolute; --art-fill: #fbfaf7; --art-stroke: {INK}; }}
 .frame {{ position: absolute; left: 0; top: 0; overflow: visible; }}
 .band {{ position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-end;
-         justify-content: space-between; padding: 0 {pad + 30}px {pad // 2}px; }}
+         justify-content: space-between; padding: 0 {PAD + 30}px {PAD // 2}px; }}
 .name {{ font-size: {name_px}px; line-height: 1; color: {INK}; }}
-.facts {{ font: italic {round(name_px * 0.42)}px/1 Georgia, serif; color: #6a6258; padding-bottom: 10px; }}
-.facts {{ margin-left: auto; margin-right: 36px; }}
+.facts {{ font: italic {round(name_px * 0.42)}px/1 Georgia, serif; color: #6a6258; padding-bottom: 10px;
+          margin-left: auto; margin-right: 36px; }}
 .troops {{ width: 520px; height: {band - 30}px; border: 6px dashed #b6a6cb; border-radius: {band}px;
            background: #f3eff8; display: flex; align-items: center; justify-content: center; gap: 18px;
            font: italic {round(name_px * 0.42)}px/1 Georgia, serif; color: #9c8db3; }}
+.foot {{ position: absolute; }}
+.foot .troops {{ width: 100%; height: 100%; }}
 .troops .pawn {{ --art-fill: #ddd3ea; --art-stroke: #b6a6cb; width: 60px; height: 80px; }}
 .builds {{ margin-left: 24px; color: {EMPIRE}; font-style: normal; font-weight: bold; }}
 .pawn {{ width: {round(name_px * 0.36)}px; height: {round(name_px * 0.48)}px; vertical-align: -6px;
          --art-fill: {EMPIRE}; --art-stroke: #4a2b70; --art-sw: 2px; }}
-.slot {{ position: absolute; width: {SLOT_W}px; height: {SLOT_H}px; border-radius: 36px;
+.slot {{ position: absolute; width: {slot_w}px; height: {slot_h}px; border-radius: 36px;
          border: 6px dashed #b9b0a1; display: flex; align-items: center; justify-content: center;
          font: italic 54px Georgia, serif; color: #b9b0a1; }}
-.slot.down {{ background: repeating-linear-gradient(45deg, #dfece4, #dfece4 18px, #f1f6f3 18px, #f1f6f3 36px); }}
+.slot.down {{ background: #dfece4; color: #8fb3a0; }}
 """
-    body = (f'<svg class="roads" width="{size}" height="{size}">{"".join(roads)}</svg>'
-            + ''.join(locations))
+
+
+BOARD_SAFE = 112                # the board template's dotted line is further in than a card's
+
+
+def board_html(size):
+    """The map as tiles that touch, each with room for both piles.
+
+    Touching is the connection, as in the client, so there are no roads. The
+    tiles are wider than they are tall, because two poker cards side by side
+    are. The folds cross at the centre: the horizontal one falls on the seam
+    between rows two and three; the vertical one runs down the middle column,
+    so each location has the gap between its two card spaces on its centre line.
+    """
+    towns = MAP['towns']
+    cols = max(t['x'] for t in towns) + 1
+    rows = max(t['y'] for t in towns) + 1
+    inner = size - 2 * BOARD_SAFE
+    cell_w, cell_h = inner / cols, inner / rows
+    pad = PAD
+    box_w = 2 * SLOT_W + SLOT_GAP + 2 * pad
+    gap_v = 30                                   # the least tile left showing above and below
+    room = cell_h - gap_v - SLOT_H - 2 * pad     # what is left for the name and the roofline
+    band = min(190, room)                        # the name, inside the walls
+    roof = max(0, min(140, room - band))         # the silhouette's roofline, above them
+    box_h = band + SLOT_H + 2 * pad
+    assert band >= 100, f'{size}px board leaves a {band}px name band'
+
+    def centre(t):
+        return BOARD_SAFE + (t['x'] + 0.5) * cell_w, BOARD_SAFE + (t['y'] + 0.5) * cell_h
+
+    tiles = ''.join(
+        f'<rect x="{BOARD_SAFE + t["x"] * cell_w}" y="{BOARD_SAFE + t["y"] * cell_h}" width="{cell_w}" height="{cell_h}"/>'
+        for t in towns)
+
+    locations = ''.join(
+        location(t, centre(t)[0] - box_w / 2, centre(t)[1] - (box_h - roof) / 2, box_w, band, roof, SLOT_W, SLOT_H)
+        for t in towns)
+    css = f"""
+body {{ position: relative; background: #e6e4dc; }}
+.tiles {{ position: absolute; left: 0; top: 0; }}
+.tiles rect {{ fill: {TILE}; stroke: {SEAM}; stroke-width: 10; }}
+""" + location_css(band, SLOT_W, SLOT_H)
+    body = (f'<svg class="tiles" width="{size}" height="{size}">{tiles}</svg>'
+            + locations)
     return page(size, size, body, css), band
 
 
@@ -288,6 +320,58 @@ def build_board():
     html, band = board_html(BOARD)
     print(f'board ({BOARD_PRODUCT}, {BOARD}x{BOARD}; name band {band}px = {band / DPI:.2f}")')
     render('board', BOARD, BOARD, html)
+
+
+# ---- loose tiles, the alternative to the folding board ---------------------
+
+# Two poker cards side by side are exactly as wide as a 5" tile, so the loose
+# tiles go with the small deck.
+TILE_SIZE, TILE_PRODUCT = 1575, 'QuarterBoard, 5 x 5"'
+MINI_W, MINI_H = 600, 825
+MINI_SLOT_W, MINI_SLOT_H = 555, 780          # a mini card, 1.75 x 2.5", with room to spare
+
+
+def tile_html(t):
+    band, roof, foot = 170, 110, 170
+    box_w = 2 * MINI_SLOT_W + SLOT_GAP + 2 * PAD
+    box_h = band + MINI_SLOT_H + 2 * PAD + foot
+    left, top = (TILE_SIZE - box_w) / 2, (TILE_SIZE - box_h + roof) / 2
+    css = (f'body {{ position: relative; background: {TILE}; }}'
+           + location_css(band, MINI_SLOT_W, MINI_SLOT_H)
+           + f'.key {{ position: absolute; left: {SAFE + 20}px; top: {SAFE + 14}px;'
+             f' font: bold 64px/1 Georgia, serif; color: {SEAM}; }}')
+    body = (f'<div class="key">{t["key"]}</div>'
+            + location(t, left, top, box_w, band, roof, MINI_SLOT_W, MINI_SLOT_H, foot))
+    return page(TILE_SIZE, TILE_SIZE, body, css)
+
+
+def shrunk(html):
+    """A poker card's page at the mini card's size. The bleed and the safe zone
+    do not shrink with the card, so the drawing shrinks a little more than it does
+    and the ground fills in round it."""
+    scale = 0.68
+    ground = REBELS if f'background:{REBELS}' in html else PAPER
+    return html.replace('</style>', f'html, body {{ width: {MINI_W}px; height: {MINI_H}px; background: {ground}; }}'
+                        f' body > div {{ zoom: {scale}; margin: {(MINI_H / scale - CARD_H) / 2}px 0 0 {(MINI_W / scale - CARD_W) / 2}px; }}</style>', 1)
+
+
+def build_tiles():
+    """One tile a location: this map on the front, Two Valleys on the back.
+
+    The letter in the corner is the location's key in the map's grid, so a
+    layout can be rebuilt from its rows of letters.
+    """
+    other = load_map('twovalleys')
+    assert len(other['towns']) == len(MAP['towns']), 'the two maps no longer pair up'
+    print(f'tiles ({TILE_PRODUCT}, {TILE_SIZE}x{TILE_SIZE}) and small cards (MiniDeck, {MINI_W}x{MINI_H})')
+    for old in [*OUT.glob('tile-*.png'), *OUT.glob('mini-*.png')]:
+        old.unlink()
+    for n, (front, back) in enumerate(zip(MAP['towns'], other['towns']), 1):
+        render(f'tile-{n:02}-front-{front["id"]}', TILE_SIZE, TILE_SIZE, tile_html(front))
+        render(f'tile-{n:02}-back-{back["id"]}', TILE_SIZE, TILE_SIZE, tile_html(back))
+    for card_type, count in PRINTED.items():
+        render(f'mini-{card_type}-x{count}', MINI_W, MINI_H, shrunk(card_face(card_type)))
+    render('mini-back', MINI_W, MINI_H, shrunk(card_back()))
 
 
 # ---- box -----------------------------------------------------------------
@@ -337,9 +421,8 @@ def build_box():
     render('box-top', BOX, BOX, page(BOX, BOX, top, BOX_CSS))
 
     a, b = BASE_FACE
-    deck = SCENARIO['deck']
-    cards = ', '.join(f"{n} {CARDS[t]['label']}" for t, n in deck.items())
-    turns = sum(deck.values()) // SCENARIO['hand_size']
+    cards = ', '.join(f"{n} worth {CARDS[t]['presence']}" for t, n in PRINTED.items())
+    turns = sum(DECK.values()) // SCENARIO['hand_size']
     back = f"""
 <div class="face" style="left:{a}px;top:{a}px;width:{b - a}px;height:{b - a}px;
      padding:300px 260px;color:{GOLD_INK};text-align:center;font-family:Georgia,serif">
@@ -350,7 +433,7 @@ def build_box():
     The other seeds agents in secret.<br>Whoever holds more presence in a place wins it.</p>
   <p style="font-size:80px;line-height:1.6;margin-top:200px;color:#c9b88a">
     2 players &middot; {turns} turns<br>
-    A folding board of {len(MAP['towns'])} locations &middot; {sum(deck.values())} agent cards
+    A folding board of {len(MAP['towns'])} locations<br>{sum(PRINTED.values())} agent cards
     ({cards})<br>Troop tokens &middot; the rules</p>
 </div>""" + side_panels(BASE_FACE, BASE_SIDE, 'Iron and Whispers', 380)
     render('box-bottom', BOX, BOX, page(BOX, BOX, back, BOX_CSS))
@@ -381,13 +464,17 @@ def build_rules():
         f.write(html)            # beside rules.html, so fonts/ resolves the same way
         src = Path(f.name)
     try:
-        subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-pdf-header-footer',
-                        '--virtual-time-budget=3000', f'--print-to-pdf={pdf}', src.as_uri()],
+        subprocess.run([CHROME, *CHROME_FLAGS, '--no-pdf-header-footer',
+                        f'--print-to-pdf={pdf}', src.as_uri()],
                        check=True, capture_output=True)
     finally:
         src.unlink()
-    subprocess.run(['swift', str(HERE / 'pdf-pages.swift'), str(pdf), str(OUT),
-                    str(LETTER[0]), str(LETTER[1])], check=True)
+    if shutil.which('swift'):
+        subprocess.run(['swift', str(HERE / 'pdf-pages.swift'), str(pdf), str(OUT),
+                        str(LETTER[0]), str(LETTER[1])], check=True)
+    else:
+        subprocess.run(['pdftoppm', '-png', '-scale-to-x', str(LETTER[0]), '-scale-to-y',
+                        str(LETTER[1]), str(pdf), str(OUT / 'rules-p')], check=True)
     pages = sorted(OUT.glob('rules-p*.png'))
     for p in pages:
         assert Image.open(p).size == LETTER, p
@@ -417,10 +504,10 @@ def build_shop():
     print(f'  {(OUT / "shop-ad.png").relative_to(ROOT)}  216x150')
 
 
-STEPS = {'cards': build_cards, 'board': build_board, 'box': build_box,
+STEPS = {'cards': build_cards, 'board': build_board, 'tiles': build_tiles, 'box': build_box,
          'rules': build_rules, 'shop': build_shop}
 
 if __name__ == '__main__':
-    wanted = sys.argv[1:] or ['cards', 'board', 'box', 'rules', 'shop']
+    wanted = sys.argv[1:] or list(STEPS)
     for step in wanted:
         STEPS[step]()
