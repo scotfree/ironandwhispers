@@ -533,6 +533,13 @@ Done:
   build**, between `art:begin`/`art:end` markers — the hand-copied city had already drifted
   from the file. `tests/test_icons.php` lints both halves. The town and city icons are hard to
   tell apart at letter size; that is the real art, not a bug.
+- **The Rebels have a logo, `img/rebels.svg`, and it is their card back** (2027-01-01): a monk's hood
+  with a wavy dagger and a quill crossed over it, in a ring. It is on every face-down stack, chip and
+  card, and to the right of "Rebels" in titles (`sideMark.ts`), where "Empire" gets the pawn, white on
+  its own purple band. It is a CSS background and is not recoloured. A stack drops the logo while cards
+  are being staged onto it: with a garrison there too, the tile has no room for both. The letter-sized
+  agent icon in prose keeps its stripes, since the logo is unreadable at 10px, and the printed card
+  back in `misc/print/build.py` is still the moire rings.
 - **`rules.html` is the player's manual** (2026-09-20, issue #6), published at
   https://scotfree.github.io/ironandwhispers/rules.html by GitHub Pages from `main`'s root
   (2026-10-22) — every push to `main` updates it. `misc/gamehelp.wiki` is the condensed

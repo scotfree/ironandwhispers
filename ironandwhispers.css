@@ -369,6 +369,11 @@
   gap: 3px;
 }
 
+.iaw-pile-line.staging .iaw-stack.face-down {
+  padding-left: 5px;
+  background-image: none;
+}
+
 .iaw-stack.clickable,
 .iaw-troops.clickable {
   cursor: pointer;
@@ -459,8 +464,11 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 .iaw-chip.face-down {
-  background: repeating-linear-gradient(45deg, rgb(11.5830753354%, 31.475748194%, 19.8926728586%), rgb(11.5830753354%, 31.475748194%, 19.8926728586%) 3px, rgb(7.2789817681%, 19.7798417613%, 12.5008599931%) 3px, rgb(7.2789817681%, 19.7798417613%, 12.5008599931%) 6px);
-  border-color: rgb(1.8988648091%, 5.1599587203%, 3.2610939112%);
+  min-width: 19px;
+  padding: 0;
+  vertical-align: -5px;
+  background: #2e7d4f url("img/rebels.svg") center/17px 17px no-repeat;
+  border-color: rgb(8.35500516%, 22.7038183695%, 14.3488132095%);
 }
 .iaw-chip.iaw-presence {
   min-width: 19px;
@@ -631,9 +639,7 @@
   font-weight: bold;
 }
 .iaw-detail-card.unknown {
-  background: #888;
-  border-color: #555;
-  color: #fff;
+  background: #2e7d4f url("img/rebels.svg") center/42px 42px no-repeat;
 }
 
 .iaw-detail-art {
@@ -778,7 +784,8 @@
   box-shadow: 2px 2px 0 -1px #fff, 2px 2px 0 0 rgba(0, 0, 0, 0.35), 4px 4px 0 -1px #fff, 4px 4px 0 0 rgba(0, 0, 0, 0.25);
 }
 .iaw-stack.face-down {
-  background: repeating-linear-gradient(45deg, #2e7d4f, #2e7d4f 3px, rgb(22.3433092535%, 60.7155142759%, 38.3722050224%) 3px, rgb(22.3433092535%, 60.7155142759%, 38.3722050224%) 6px);
+  padding-left: 24px;
+  background: #2e7d4f url("img/rebels.svg") 2px center/20px 20px no-repeat;
   border-color: rgb(12.6590987272%, 34.3997248022%, 21.740626075%);
   color: #fff;
   font-weight: bold;
@@ -894,6 +901,33 @@
   line-height: 1.1;
   font-weight: bold;
   color: #2b2b2b;
+}
+
+.iaw-side-mark {
+  display: inline-block;
+  margin-left: 0.35em;
+  vertical-align: -0.4em;
+}
+.iaw-side-mark.insurgency {
+  width: 1.5em;
+  height: 1.5em;
+  background: url("img/rebels.svg") center/contain no-repeat;
+}
+.iaw-side-mark.empire {
+  width: 1.05em;
+  height: 1.4em;
+  --art-fill: #6b3fa0;
+  --art-stroke: rgb(17.9697529236%, 10.5803218148%, 26.8706585773%);
+}
+.iaw-side-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#iaw-state.empire > .iaw-frame-title .iaw-side-mark.empire,
+#iaw-start-card .iaw-primer.empire .iaw-frame-title .iaw-side-mark.empire {
+  --art-fill: #fff;
 }
 
 #iaw-armies-frame {

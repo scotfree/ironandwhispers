@@ -7,6 +7,7 @@
  * See http://en.boardgamearena.com/#!doc/Studio for more information.
  * -----
  */
+import { fillSideMarks, sideMark } from "./sideMark";
 import { BoardView } from "./BoardView";
 import { EmpireTurn } from "./States/EmpireTurn";
 import { InsurgencyTurn } from "./States/InsurgencyTurn";
@@ -96,7 +97,7 @@ export class Game {
                 <div id="iaw-side-area">
                     <div id="iaw-state" class="${this.side ?? 'spectator'}">
                         <div class="iaw-frame-title">
-                            <span class="iaw-state-side">${this.sideTitle()}</span>
+                            <span class="iaw-state-side">${this.sideTitle()}${sideMark(this.side)}</span>
                             <span id="iaw-clock"></span>
                         </div>
                         <div id="iaw-card-counts"></div>
@@ -143,6 +144,7 @@ export class Game {
             this.renderPrimer();
             this.renderPhases();
             this.help?.refreshStartOverlay(this.side);
+            fillSideMarks(this.board.pawnSvg());
         });
 
         // The bot has no player record, so it gets a panel of its own rather
@@ -155,7 +157,8 @@ export class Game {
             });
         }
 
-        const sideLabel = (side: Side) => side === 'empire' ? _('Empire') : _('Rebels');
+        const sideLabel = (side: Side) =>
+            (side === 'empire' ? _('Empire') : _('Rebels')) + sideMark(side, this.board.pawnSvg());
 
         Object.entries(gamedatas.players).forEach(([playerId, player]) => {
             this.bga.playerPanels.getElement(Number(playerId)).insertAdjacentHTML('beforeend', `

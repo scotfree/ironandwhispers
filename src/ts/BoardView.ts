@@ -865,7 +865,7 @@ export class BoardView {
                      title="${_('Agents you are placing here this turn')}">+${delta} ${
                         delta === 1 ? _('card') : _('cards')}</span>`;
 
-        return `<div class="iaw-pile-line">${stack}${change}</div>`;
+        return `<div class="iaw-pile-line${delta === 0 ? '' : ' staging'}">${stack}${change}</div>`;
     }
 
     /**

@@ -17,6 +17,36 @@
  * -----
  */
 /**
+ * A side's mark, drawn to the right of its name in a title: the Rebels' logo,
+ * which is also the back of their cards, or the Empire's pawn.
+ *
+ * The logo is a background image, so it needs nothing from here. The pawn has
+ * to be inlined to take its colours, and its file arrives after the first
+ * paint, so an early mark is an empty box until `fillSideMarks` runs.
+ */
+function sideMark(side, pawnSvg = '') {
+    if (side === null) {
+        return '';
+    }
+    return `<span class="iaw-side-mark ${side}" aria-hidden="true">${side === 'empire' ? pawnSvg : ''}</span>`;
+}
+/** Draw the pawn into every mark that was put on the page before it loaded. */
+function fillSideMarks(pawnSvg) {
+    document.querySelectorAll('.iaw-side-mark.empire').forEach(mark => {
+        mark.innerHTML = pawnSvg;
+    });
+}
+
+/**
+ *------
+ * BGA framework: Gregory Isabelli & Emmanuel Colin & BoardGameArena
+ * IronAndWhispers implementation : © Scot Free Kennedy
+ *
+ * This code has been produced on the BGA studio platform for use on http://boardgamearena.com.
+ * See http://en.boardgamearena.com/#!doc/Studio for more information.
+ * -----
+ */
+/**
  * Presence, drawn.
  *
  * Presence is the one quantity in the game — both sides accumulate it in a
@@ -795,7 +825,7 @@ class BoardView {
         const change = delta === 0 ? ''
             : `<span class="iaw-card-delta"
                      title="${_('Agents you are placing here this turn')}">+${delta} ${delta === 1 ? _('card') : _('cards')}</span>`;
-        return `<div class="iaw-pile-line">${stack}${change}</div>`;
+        return `<div class="iaw-pile-line${delta === 0 ? '' : ' staging'}">${stack}${change}</div>`;
     }
     /**
      * The face-up stack: how many, and what they add up to.
@@ -2272,12 +2302,12 @@ class Help {
                 <div class="iaw-resolution-town">${label}</div>
                 <div class="iaw-resolution-score">
                     <span class="iaw-resolution-side">
-                        <span class="iaw-resolution-who">${_('Rebels')}</span>
+                        <span class="iaw-resolution-who">${_('Rebels')}${sideMark('insurgency')}</span>
                         ${presenceHtml(result.cardPresence, 'large')}${dugIn('insurgency')}
                     </span>
                     <span class="iaw-resolution-dash">&ndash;</span>
                     <span class="iaw-resolution-side">
-                        <span class="iaw-resolution-who">${_('Empire')}</span>
+                        <span class="iaw-resolution-who">${_('Empire')}${sideMark('empire', this.board.pawnSvg())}</span>
                         ${presenceHtml(result.troopPresence, 'large')}${dugIn('empire')}
                     </span>
                 </div>
@@ -2465,7 +2495,7 @@ class Help {
                 + (this.rebelsHold ? primerHold().replace('${hand}', String(this.scenario.handSize)) : '')));
         return `
             <div class="iaw-primer ${side ?? 'spectator'}">
-                <div class="iaw-frame-title">${title}</div>
+                <div class="iaw-frame-title">${title}${sideMark(side, this.board.pawnSvg())}</div>
                 ${summary}
                 <a class="iaw-primer-more" href="${rulesUrl()}"
                    target="_blank" rel="noopener">${_('How to play')}</a>
@@ -2486,7 +2516,7 @@ class Help {
         return `
             <div class="iaw-detail">
                 <div class="iaw-detail-card ${known ? card.type : 'unknown'}"
-                    >${presenceHtml(known ? `+${value}` : '?', 'large')}</div>
+                    >${known ? presenceHtml(`+${value}`, 'large') : ''}</div>
                 <div class="iaw-detail-name">${known
             ? (type?.label ?? `${_('Agent')} +${value}`)
             : _('A face-down agent')}</div>
@@ -2589,7 +2619,7 @@ class Game {
                 <div id="iaw-side-area">
                     <div id="iaw-state" class="${this.side ?? 'spectator'}">
                         <div class="iaw-frame-title">
-                            <span class="iaw-state-side">${this.sideTitle()}</span>
+                            <span class="iaw-state-side">${this.sideTitle()}${sideMark(this.side)}</span>
                             <span id="iaw-clock"></span>
                         </div>
                         <div id="iaw-card-counts"></div>
@@ -2629,6 +2659,7 @@ class Game {
             this.renderPrimer();
             this.renderPhases();
             this.help?.refreshStartOverlay(this.side);
+            fillSideMarks(this.board.pawnSvg());
         });
         // The bot has no player record, so it gets a panel of its own rather
         // than a row in gamedatas.players.
@@ -2639,7 +2670,7 @@ class Game {
                 score: this.bot.score,
             });
         }
-        const sideLabel = (side) => side === 'empire' ? _('Empire') : _('Rebels');
+        const sideLabel = (side) => (side === 'empire' ? _('Empire') : _('Rebels')) + sideMark(side, this.board.pawnSvg());
         Object.entries(gamedatas.players).forEach(([playerId, player]) => {
             this.bga.playerPanels.getElement(Number(playerId)).insertAdjacentHTML('beforeend', `
                 <div class="iaw-player-side">${sideLabel(player.side)}</div>

@@ -1,7 +1,7 @@
 /**
  * Copy the real silhouettes from img/*.svg into rules.html.
  *
- * The manual inlines the town, city and pawn drawings as <symbol> definitions,
+ * The manual inlines the town, city, pawn and Rebel logo drawings as <symbol> definitions,
  * so it stands alone with no requests and prints without the game. Those were
  * hand-copied, and they drifted: the city's flag had been redrawn in img/ and
  * the manual still had the old one. This rewrites everything between the
@@ -36,7 +36,7 @@ const BEGIN = '<!-- art:begin — generated from img/*.svg by tools/sync-rules-a
 const END = '<!-- art:end -->';
 
 /** name => whether its outline should stay a fixed width at any size. */
-const drawings = { town: true, city: true, pawn: false };
+const drawings = { town: true, city: true, pawn: false, rebels: false };
 
 function symbol(name, keepStroke) {
     const file = readFileSync(join(root, 'img', `${name}.svg`), 'utf8');
@@ -80,7 +80,7 @@ const updated = html.slice(0, start + BEGIN.length) + '\n' + art + '\n' + html.s
 
 if (updated !== html) {
     writeFileSync(rulesFile, updated);
-    console.log('rules.html <- img/town.svg, img/city.svg, img/pawn.svg');
+    console.log('rules.html <- img/town.svg, img/city.svg, img/pawn.svg, img/rebels.svg');
 } else {
     console.log('rules.html art already matches img/');
 }

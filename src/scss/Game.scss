@@ -507,6 +507,13 @@ $tile: #f6f1e6;
     gap: 3px;
 }
 
+// The logo gives up its room to the "+2 cards": a tile with a garrison in it is
+// only wide enough for one of them, and the garrison is what would be cut off.
+.iaw-pile-line.staging .iaw-stack.face-down {
+    padding-left: 5px;
+    background-image: none;
+}
+
 // A stack you can open. The pile's order is real information for both sides:
 // the top is what the Empire's next look reads.
 .iaw-stack.clickable,
@@ -628,14 +635,11 @@ $tile: #f6f1e6;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 
     &.face-down {
-        background: repeating-linear-gradient(
-            45deg,
-            color.adjust($insurgency, $lightness: -12%),
-            color.adjust($insurgency, $lightness: -12%) 3px,
-            color.adjust($insurgency, $lightness: -20%) 3px,
-            color.adjust($insurgency, $lightness: -20%) 6px
-        );
-        border-color: color.adjust($insurgency, $lightness: -30%);
+        min-width: 19px;
+        padding: 0;
+        vertical-align: -5px;       // empty, so it would sit on the baseline
+        background: $insurgency url('img/rebels.svg') center / 17px 17px no-repeat;
+        border-color: color.adjust($insurgency, $lightness: -18%);
     }
 
     // A chip that shows a face is showing presence arriving, so it takes the
@@ -846,10 +850,9 @@ $tile: #f6f1e6;
     font-size: 20px;
     font-weight: bold;
 
+    // Face down: the card's back, which is all the Empire can see of it.
     &.unknown {
-        background: #888;
-        border-color: #555;
-        color: #fff;
+        background: $insurgency url('img/rebels.svg') center / 42px 42px no-repeat;
     }
 }
 
@@ -1016,11 +1019,10 @@ $ghost-arrow: color.mix($empire, #fff, 50%);
         4px 4px 0 -1px #fff,
         4px 4px 0 0 rgba(0, 0, 0, 0.25);
 
+    // The Rebels' card back, with the count beside the logo rather than on it.
     &.face-down {
-        background: repeating-linear-gradient(45deg,
-            $insurgency, $insurgency 3px,
-            color.adjust($insurgency, $lightness: 8%) 3px,
-            color.adjust($insurgency, $lightness: 8%) 6px);
+        padding-left: 24px;
+        background: $insurgency url('img/rebels.svg') 2px center / 20px 20px no-repeat;
         border-color: color.adjust($insurgency, $lightness: -10%);
         color: #fff;
         font-weight: bold;
@@ -1175,6 +1177,41 @@ $ghost-arrow: color.mix($empire, #fff, 50%);
     line-height: 1.1;
     font-weight: bold;
     color: $ink;
+}
+
+// The side's mark, to the right of its name in a title: the Rebels' logo or the
+// Empire's pawn. Sized by the title it sits in.
+.iaw-side-mark {
+    display: inline-block;
+    margin-left: 0.35em;
+    vertical-align: -0.4em;      // centred on the letters, not on the line
+
+    &.insurgency {
+        width: 1.5em;
+        height: 1.5em;
+        background: url('img/rebels.svg') center / contain no-repeat;
+    }
+
+    &.empire {
+        width: 1.05em;
+        height: 1.4em;
+        --art-fill: #{$empire};
+        --art-stroke: #{color.adjust($empire, $lightness: -25%)};
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+// On a band of its own purple the pawn would disappear, so there it is white.
+#iaw-state.empire > .iaw-frame-title,
+#iaw-start-card .iaw-primer.empire .iaw-frame-title {
+    .iaw-side-mark.empire {
+        --art-fill: #fff;
+    }
 }
 
 // The armies are already boxes of their own, so their container is a grouping

@@ -57,3 +57,15 @@ function test_the_manual_carries_every_drawing_in_img(): void
             "img/{$name}.svg is not inlined in rules.html");
     }
 }
+
+function test_every_picture_the_stylesheet_names_exists(): void
+{
+    // A missing background is not an error anywhere: the card back or the
+    // side's mark simply draws as nothing.
+    $root = dirname(__DIR__);
+    preg_match_all('/url\(["\']?(img\/[^"\')]+)/', file_get_contents("{$root}/ironandwhispers.css"), $used);
+    assertTrue(in_array('img/rebels.svg', $used[1], true), 'the card back is not in the stylesheet');
+    foreach (array_unique($used[1]) as $file) {
+        assertTrue(is_file("{$root}/{$file}"), "{$file} is named in the stylesheet and missing");
+    }
+}

@@ -9,6 +9,7 @@
  */
 import { BoardView } from "./BoardView";
 import { presenceHtml } from "./presence";
+import { sideMark } from "./sideMark";
 import { primerEmpire, primerEmpireStart, primerCounterforce, primerHold, primerLocations, primerRebels } from "./primers.generated";
 
 /**
@@ -248,12 +249,12 @@ export class Help {
                 <div class="iaw-resolution-town">${label}</div>
                 <div class="iaw-resolution-score">
                     <span class="iaw-resolution-side">
-                        <span class="iaw-resolution-who">${_('Rebels')}</span>
+                        <span class="iaw-resolution-who">${_('Rebels')}${sideMark('insurgency')}</span>
                         ${presenceHtml(result.cardPresence, 'large')}${dugIn('insurgency')}
                     </span>
                     <span class="iaw-resolution-dash">&ndash;</span>
                     <span class="iaw-resolution-side">
-                        <span class="iaw-resolution-who">${_('Empire')}</span>
+                        <span class="iaw-resolution-who">${_('Empire')}${sideMark('empire', this.board.pawnSvg())}</span>
                         ${presenceHtml(result.troopPresence, 'large')}${dugIn('empire')}
                     </span>
                 </div>
@@ -460,7 +461,7 @@ export class Help {
 
         return `
             <div class="iaw-primer ${side ?? 'spectator'}">
-                <div class="iaw-frame-title">${title}</div>
+                <div class="iaw-frame-title">${title}${sideMark(side, this.board.pawnSvg())}</div>
                 ${summary}
                 <a class="iaw-primer-more" href="${rulesUrl()}"
                    target="_blank" rel="noopener">${_('How to play')}</a>
@@ -483,7 +484,7 @@ export class Help {
         return `
             <div class="iaw-detail">
                 <div class="iaw-detail-card ${known ? card.type : 'unknown'}"
-                    >${presenceHtml(known ? `+${value}` : '?', 'large')}</div>
+                    >${known ? presenceHtml(`+${value}`, 'large') : ''}</div>
                 <div class="iaw-detail-name">${known
                     ? (type?.label ?? `${_('Agent')} +${value}`)
                     : _('A face-down agent')}</div>

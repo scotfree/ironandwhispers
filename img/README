@@ -38,6 +38,11 @@ box, so only the colour convention applies to it. Keep it roughly upright —
 it is drawn at 13 x 17 on screen.
 
 
+rebels.svg is the Rebels' logo: the back of their cards, and the mark beside
+their name in titles. It is drawn as it is, with no recolouring, so any colours
+work. It is square, and as small as 17 px on a card on the board.
+
+
 Earlier drafts of these frames live in misc/img-drafts/, not here. That is not
 tidiness: BGA loads *every* file in the img root into every player's browser on
 every game load, so an unused draft is a download for everyone, forever. Only
